@@ -36,3 +36,7 @@ Am 2026-12-06 vom Nutzer so gewählt (Phase 5).
 - **Entscheidung:** Die Runtime bekommt eine Pulsdehnung (`controller.pulse_stretch`, 0–4 Frames). Standard ist 0, also originalgetreu wie die PS1. Spieler können sie im Einstellungsmenü einschalten, für ITF passt 2.
 - **Grund:** ITF liest das Pad nur jeden 2. Frame. Beim echten Tastatur-Hämmern gingen dadurch 3,6 % der Drücke verloren, mit Gamepad keine. Mit N = 2 kommt jeder Druck an (100 m: 12,13 → 11,95 s bzw. 11,67 → 11,39 s), längere Drücke bleiben bitgleich. Der Nutzer will das Original als Standard.
 - **Verworfen:** Flankenzähler über SDL-Events (löst die 25-Hz-Lesung nicht); Standard an (weicht vom Original ab).
+
+### 2026-12-06 · ITF-Pads fest digital
+- **Entscheidung:** `games/itf1996/game.toml` `[controller] lock_mode = true` mit `default_mode = "digital"`. Die Modus-Auswahl entfällt, alle Plätze und der Multitap sind digital.
+- **Grund:** ITF (1996) ignoriert Pads im Analogmodus vollständig (gemessen: Spieler tritt nicht bei, Spiel hängt). Die erste Antwort „wählbar lassen“ beruhte auf meiner falschen Annahme, Analog betreffe nur den Stick; nach dem Befund vom Nutzer neu entschieden.
