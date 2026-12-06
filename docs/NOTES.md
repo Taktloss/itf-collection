@@ -311,7 +311,13 @@ International_Track___Field --disc <cue> --renderer opengl|software \
 - Disc-Pfade unter Wine als `Z:\...` übergeben.
 - Nicht geprüft: echtes Windows (Nutzer, mit `dist/ITF-Collection-windows.zip`), Gamepads und Tastatur unter Windows, Vollbild und Fensterwechsel.
 
+### AppImage (Nachtrag auf Wunsch des Nutzers)
+- `tools/package.sh --appimage` baut `dist/ITF-Collection-x86_64.AppImage` (11 MB) mit `appimagetool` (PATH, `~/.local/bin` oder `$APPIMAGETOOL`). Aufbau und Datenordner: Entscheidung in `docs/DECISIONS.md`.
+- Mitgeliefert wird nur `libSDL3` (3.4, auf vielen Distributionen noch nicht da); GL, freetype, harfbuzz, zlib und libcrypto kommen vom System. Icon vorläufig `psxrecomp.png` aus dem Framework.
+- Test mit `ITF_COLLECTION_DATA_DIR` im Scratchpad: race100 über Launcher im AppImage **bitgleich** zur Referenz. Alle geschriebenen Dateien (settings, input.ini, mc/, Berichte) landen im Datenordner. Zweiter Start: eigene `keybinds.ini` bleibt, der EXE-Symlink zeigt auf den neuen Mount. Erststart mit leerem Datenordner: legt ihn an, Spiel wartet auf die Disc.
+- Fund dabei, im Launcher behoben: Während ein Spiel lief, verwarf der Launcher alle Events, auch `SDL_EVENT_QUIT`. Nach SIGTERM (oder Abmelden) blieb er deshalb stehen und startete im Test das Spiel sogar ein zweites Mal (vermutlich über die Gamepad-Navigation von ImGui, ein 8BitDo war verbunden). Jetzt beendet er sich nach dem Spiel.
+
 ### Offen nach Phase 6
-- Test auf echtem Windows durch den Nutzer.
+- Test auf echtem Windows durch den Nutzer, AppImage einmal von Hand über den Dateimanager starten.
 - Variante B aus dem Plan (MSVC/GitHub Actions) nicht gebaut; der MinGW-Cross-Build reicht. Für CI müssten die lokalen Runtime-Commits (`itf/pad-pulse-stretch`) erst in einen Fork oder upstream.
-- AppImage statt Ordner: nicht gemacht (siehe Vorschlag in `docs/DECISIONS.md`).
+- Eigenes Icon für Launcher und AppImage.

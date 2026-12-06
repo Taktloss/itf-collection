@@ -27,7 +27,7 @@
 | 4 | Grafik, Ton, Timing Spiel 1 | [x] (Hörprobe offen) |
 | 4b | Spiel 1 als Modul + erster Launcher | [x] (EXE statt Modul, recomp-ui pro Spiel) |
 | 5 | Input: Hämmern ohne Verluste, Multitap 4 Spieler (vorhanden, konfigurieren + prüfen) | [x] (Pulsdehnung als Option, Pads fest digital, DuckStation-Vergleich und 4 echte Pads offen) |
-| 6a/6b | Linux + Windows | [x] (Ordner-Pakete, Windows per MinGW, unter Wine bitgleich, echter Windows-Test offen, wartet auf OK) |
+| 6a/6b | Linux + Windows | [x] (Ordner-Pakete und AppImage, Windows per MinGW, unter Wine bitgleich, echter Windows-Test offen, wartet auf OK) |
 | 6c | Android | [ ] |
 | 7 | Spiel 2 | [ ] |
 | 7b | Collection fertig | [ ] |
@@ -235,7 +235,7 @@ Track & Field lebt vom schnellen Tastenhämmern. Das ist die eigentliche Besonde
 - Variante B: MSVC in einer Windows-VM oder per GitHub Actions (`windows-latest`). Dabei dürfen nur Framework und Projektcode ins CI, **kein Spielcode**. Generierter Code wird lokal erzeugt.
 - Testen unter echtem Windows. Wine reicht nur als Schnelltest.
 
-**Ergebnis 6a/6b (2026-12-06, Details in `docs/NOTES.md`):** Build und Pakete über `tools/build_all.sh` (`--platform linux|windows`, Release mit LTO) und `tools/package.sh`. Statt `build.sh` und `cmake/` liegen Skript und Toolchain-Datei unter `tools/`. Verteilt wird als Ordner unter `dist/` (kein AppImage). Windows über Variante A (MinGW-w64 auf Linux). Unter Wine sind Spiel und Launcher bitgleich zur Linux-Referenz. Offen: Test auf echtem Windows.
+**Ergebnis 6a/6b (2026-12-06, Details in `docs/NOTES.md`):** Build und Pakete über `tools/build_all.sh` (`--platform linux|windows`, Release mit LTO) und `tools/package.sh`. Statt `build.sh` und `cmake/` liegen Skript und Toolchain-Datei unter `tools/`. Verteilt wird als Ordner unter `dist/`, für Linux zusätzlich als AppImage (`--appimage`, Daten in `~/.local/share/itf-collection`). Windows über Variante A (MinGW-w64 auf Linux). Unter Wine sind Spiel und Launcher bitgleich zur Linux-Referenz. Offen: Test auf echtem Windows.
 
 #### 6c Android (arm64-v8a) – größte Baustelle
 psxrecomp liefert C-Code, der grundsätzlich auch für ARM64 kompiliert. Was zu tun ist:

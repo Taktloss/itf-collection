@@ -41,9 +41,8 @@ Am 2026-12-06 vom Nutzer so gewählt (Phase 5).
 - **Entscheidung:** `games/itf1996/game.toml` `[controller] lock_mode = true` mit `default_mode = "digital"`. Die Modus-Auswahl entfällt, alle Plätze und der Multitap sind digital.
 - **Grund:** ITF (1996) ignoriert Pads im Analogmodus vollständig (gemessen: Spieler tritt nicht bei, Spiel hängt). Die erste Antwort „wählbar lassen“ beruhte auf meiner falschen Annahme, Analog betreffe nur den Stick; nach dem Befund vom Nutzer neu entschieden.
 
-## Vorschläge (offen)
-
-### 2026-12-06 · Verteilung als Ordner, kein AppImage
-- **Vorschlag:** Linux und Windows bekommen je einen Ordner (`dist/<plattform>/ITF-Collection/`), unter Windows zusätzlich als ZIP. Kein AppImage.
-- **Grund:** Das Spiel schreibt Einstellungen, Spielstände und Caches neben die EXE. In einem AppImage ist dieser Ort schreibgeschützt, die Runtime müsste dafür umgebaut werden. Der Ordner ist privat ohnehin genug, Abhängigkeiten (SDL3, freetype, harfbuzz, zlib, libcrypto) sind auf jedem Desktop-Linux vorhanden.
-- **Alternative:** AppImage mit Benutzerordner unter `~/.local/share`, erst wenn die Runtime einen frei wählbaren Datenordner kann.
+### 2026-12-06 · Linux als Ordner und als AppImage, Windows als Ordner/ZIP
+- **Entscheidung:** `tools/package.sh` baut für Linux einen Ordner und mit `--appimage` zusätzlich `dist/ITF-Collection-x86_64.AppImage`; Windows bekommt Ordner und ZIP. Der Nutzer wollte das AppImage zusätzlich zum Ordner.
+- **AppImage-Aufbau:** Der fertige Ordner liegt unverändert im Image (`usr/lib/itf-collection`), dazu `libSDL3`. `tools/appimage/AppRun` legt pro Spiel einen beschreibbaren Ordner `~/.local/share/itf-collection/games/<id>/` an (abweichend: `ITF_COLLECTION_DATA_DIR`, `XDG_DATA_HOME`), kopiert die mitgelieferten Dateien hinein und setzt einen Symlink auf die EXE im Mount. Der Launcher sucht dort per `--games-dir`. Muster aus psxrecomp `tools/new_project_layout/templates/AppRun.in`.
+- **Grund:** Die Runtime verankert ihre Dateien am Aufrufpfad (`argv[0]`, Symlinks werden nicht aufgelöst). Ohne Runtime-Änderung landen Einstellungen und Spielstände so im Datenordner statt im schreibgeschützten Mount.
+- **Verworfen:** linuxdeploy und das Upstream-Skript `package_appimage.sh` (lädt Werkzeuge aus dem Netz, ist auf ein Spiel pro Image ausgelegt). Gebaut wird mit dem lokal vorhandenen `appimagetool`.
