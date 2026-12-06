@@ -62,3 +62,38 @@ Angesehene Spielprojekte: DragonBallGTFinalBoutRecomp (mstan), Wipeout-3-Special
 
 ### Offen für den Nutzer
 - ITF 1 und 2 in DuckStation mit Multitap und 4 Pads gegentesten (Phase-1-Schritt 2). Dazu in DuckStation „Multitap“ auf Port 1 stellen.
+
+## Phase 2 – ITF 1 scaffolden und erster Boot (2026-12-06)
+
+### Scaffold
+- `setup_project.sh --disc … --dir <temp> --name "International Track & Field" --players 5 --yes --no-recomp-ui --no-netplay --no-wizard --no-ci --no-fetch-boxart --no-generate --no-build --no-github --no-stage-disc --region PAL --publisher Konami --year 1996`
+- `--psxrecomp-ref` nimmt nur Branch-Namen, keine Commit-Hashes.
+- Probe: Einstieg `0x80013154`, Ladeadresse `0x80010000`, `text_size 0xA1800`, 1179 JAL-Seeds aus der Boot-EXE.
+- Übernommen nach `games/itf1996/`: `CMakeLists.txt` (PSXRECOMP_ROOT → `../../psxrecomp`), `game.toml` (**ohne** `disc =`), `game_options.toml`, `symbols.toml`, `psx_symbols.h`, `catalog_identity.json`, `.recomp.json`, `seeds/`, `mods/`, `assets/`, `tools/sync_symbols.py`.
+- Nicht übernommen: `disc_probe.json` (enthält absoluten Disc-Pfad), `disc/` (Boot-EXE = Spielcode), `packaging/`, `scripts/`, README, CI.
+
+### Abweichungen vom Upstream-Weg (Workarounds)
+1. **CLI erwartet `<projekt>/psxrecomp`.** Ohne den Ordner legt `ensure_framework` eine „Setup-Host“-Kopie an und findet dann den Recompiler nicht. Lösung: lokaler Symlink `games/itf1996/psxrecomp -> ../../psxrecomp`, den `tools/build_all.sh` anlegt. Ist ignoriert, nicht committet (Windows-tauglich, Symlink entsteht erst beim Build).
+2. **`psxrecomp_cli.py rebuild` erzwingt Clang.** Clang 22.1.8 scheitert an der mitgelieferten fmt 9.1.0 (`call to consteval function … is not a constant expression`). GCC 16 baut dieselben Dateien problemlos. `build_all.sh` ruft deshalb `cmake` direkt mit `gcc`/`g++` und den Optionen von `rebuild` auf (`$CC`/`$CXX` überschreibbar). Upstream-Kandidat: fmt anheben oder `FMT_CONSTEVAL` für Clang ≥ 22 abschalten.
+3. **`generate` kopiert das komplette Image** (286 MB) nach `games/itf1996/disc/` („Normalizing disc image“). Ignoriert, kostet aber Platz. Im Setup-Assistenten berücksichtigen.
+
+### Codegen und Build
+- `generate`: 162 Shards, 5,82 Mio. Zeilen C, 2552 Dispatch-Einträge, 209 MB in `generated/`. 60 „reserved opcode“-Warnungen (Daten als Code, unkritisch).
+- Build (GCC, Release, ccache): 37 s Wandzeit, 7,6 min CPU, Binary 19 MB (`International_Track___Field`).
+- Release hat **keinen** TCP-Debugserver (`PSX_DEBUG_TOOLS=OFF`). Dafür `--build-type Dev` (Release-Optimierung + Debugserver) → `build-dev/`.
+
+### Erster Boot (OpenBIOS, HLE-Bootskip)
+- `bios phase: end=game_entry frame=151`, PAL erkannt, Pacing 50 Hz.
+- Läuft: Konami-Logo, Intro-FMV (MDEC/STR), Titelmenü (START/PRACTICE/OPTION), Highscore- und Weltrekordtafel, Demo-Rennen (Attract-Mode), Spielerauswahl mit **4 Plätzen** (Multitap wird erkannt), Namens- und Ländereingabe, Event-Auswahl, 100 m Sprint komplett (Start, Fehlstart-Regel, Lauf, Ziel, Replay, Ergebnistafel, Gesamtpunkte, Disqualifikation, Continue, Game Over → Logo).
+- **Hämmern wirkt:** ohne Eingabe 19,30 s (Grundtempo 6,00 m/s), mit Quadrat/Kreis im Wechsel (je 2 Frames, ≈ 12,5 Drücke/s) ab Rennmitte 10,85 s und Sieg. Bei Druck vor dem Startschuss meldet das Spiel „Using trick?“ bzw. Fehlstart, zweiter Fehlstart = Disqualifikation.
+- Der Startschuss kommt mit variabler Verzögerung nach „SET“. `tools/pad_driver.py waitgo` erkennt ihn an der Tempoanzeige der CPU-Läufer.
+- Keine Abstürze, keine sichtbaren Grafikfehler im Software- und OpenGL-Pfad.
+
+### Debug-Werkzeuge
+- Debugserver (`--debug-port 4370`): **ein Kommando pro TCP-Verbindung**, danach schließt der Server. `tools/pad_driver.py` berücksichtigt das.
+- `--headless` läuft ungebremst (für Timing-Tests ungeeignet), `--hidden-window` mit echten 50 Hz.
+- Ton beim automatischen Testen aus: `SDL_AUDIODRIVER=dummy`.
+- `pause`/`step` sind upstream entfernt. Eingaben: `press` (invertierte PS1-Maske, `frames`), `pad_status`.
+
+### Overlays (Ausblick Phase 3)
+- Während des ganzen Testlaufs wurde **kein** `overlay_captures.json` geschrieben, `autocompile_status` meldet `gate: disabled`. Log: „tcc tier active but no bundled toolchain … (overlay gaps -> interpreter)“. Ob ITF 1 Code nachlädt und ob der aktuell interpretiert läuft, ist die erste Frage von Phase 3.

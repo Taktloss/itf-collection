@@ -21,8 +21,8 @@
 | Phase | Inhalt | Status |
 |-------|--------|--------|
 | 0 | Annahmen gegen psxrecomp-Doku prüfen, Plan anpassen | [x] |
-| 1 | Vorbereitung, Referenzprojekt baut | [x] (Framework statt Referenzspiel, wartet auf OK) |
-| 2 | Spiel 1 bootet, ein Event spielbar | [ ] |
+| 1 | Vorbereitung, Referenzprojekt baut | [x] (Framework statt Referenzspiel) |
+| 2 | Spiel 1 bootet, ein Event spielbar | [x] (100 m, wartet auf OK) |
 | 3 | Alle Overlays von Spiel 1 nativ, AOT | [ ] |
 | 4 | Grafik, Ton, Timing Spiel 1 | [ ] |
 | 4b | Spiel 1 als Modul + erster Launcher | [ ] |
