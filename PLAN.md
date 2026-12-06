@@ -216,6 +216,7 @@ Früh umstellen, damit Spiel 2 von Anfang an ins richtige Gerüst passt.
 Track & Field lebt vom schnellen Tastenhämmern. Das ist die eigentliche Besonderheit dieses Projekts.
 1. **Latenz minimieren:** Ist-Stand: `sample_pad_into_sio` latcht einmal pro VBlank, mit `[video] low_latency_input` (Standard an) zusätzlich direkt vor Present. Keine Puffer-Frames verwenden. Mit einer Tastatur messen: Kommt jeder Tastendruck an? Bei schnellem Hämmern dürfen keine Drücke verloren gehen, auch wenn zwei innerhalb eines Frames liegen. Dafür einen Flankenzähler bauen, der Drücke zwischen zwei Polls zählt und als abwechselnde Press/Release-Folge über die nächsten Frames ausgibt.
    Andockpunkt für den Flankenzähler: SDL-Events werden zwischen zwei Latches gezählt; Ausgabe über den Mod-Hook `psx_mod_set_pad_transform` oder direkt beim Sampling (dann als Runtime-Commit, upstream-fähig).
+   **Ist (2026-12-06):** ITF liest nur jeden 2. Frame. Statt eines Event-Flankenzählers gibt es eine Pulsdehnung beim Sampling (`controller.pulse_stretch`, Standard aus = originalgetreu). Messung und Tests in `docs/NOTES.md`, Entscheidung in `docs/DECISIONS.md`.
 2. **Multitap (SIO0):** ist in psxrecomp vorhanden. Mit `players`/`PSX_MAX_PLAYERS >= 5` bauen, `[controller] multitap_port = 1`, `multitap = true` setzen (Keys in `recompiler/src/config_loader.cpp:1286-1300`). Gegen DuckStation mit 4 Pads verifizieren. Fehler im Multitap-Code als Upstream-PR anbieten.
 3. Controller-Zuordnung: bis zu 4 SDL-Gamepads plus Tastatur-Layouts für 2 Spieler an einer Tastatur.
 4. Optional **Mash-Assist** für Barrierefreiheit (Taste halten = automatisches Hämmern mit einstellbarer Rate), klar als Option markiert und standardmäßig aus.
@@ -349,7 +350,7 @@ Ziel: Das veröffentlichte Projekt enthält **nur** Framework, Projektcode, Seed
 |--------|-----------|---------------|
 | Selbstmodifizierender Code oder dynamisch relozierte Overlays | bleibt interpretiert, langsamer | messen; auf PC meist unkritisch, auf Android eventuell gezielt patchen |
 | Multitap nur bei `PSX_MAX_PLAYERS >= 5` aktiv, mit ITF noch ungetestet | kein 4-Spieler-Modus | mit 5 Spielern bauen, gegen DuckStation verifizieren, Fehler upstream melden |
-| Pad wird nur einmal pro VBlank gelatcht | Drücke beim Hämmern gehen verloren | eigener Flankenzähler (Phase 5) |
+| ITF liest das Pad nur jeden 2. Frame | kurze Drücke (< 40 ms) gehen verloren, gemessen 3,6 % auf Tastatur | Pulsdehnung als Option (Phase 5, Standard aus) |
 | Bionic hat kein `ucontext` | Runtime läuft auf Android nicht | AArch64-Kontextwechsel, externen Android-Branch auswerten |
 | Runtime baut nur Executables | Modulmodell braucht Runtime-Patch | erst separate EXEs, Modul-Target als upstream-fähiger Runtime-Commit |
 | Frame-gebundene Wertungen bei 50→60 Hz | falsche Zeiten und Weiten | PAL-Timing beibehalten, nur Darstellung anpassen |

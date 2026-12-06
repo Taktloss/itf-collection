@@ -29,3 +29,10 @@ Beide Vorschläge aus Phase 4 am 2026-12-06 bestätigt.
 - **Entscheidung:** `recomp-ui` kommt als zweites Root-Submodule dazu (Pin `41db92da41`, zeitgleich mit dem psxrecomp-Pin) und wird in jedes Spiel gebaut (`PSX_RECOMP_UI=ON`). Darüber sitzt ein eigener, kleiner Collection-Launcher (`launcher/`, SDL3 + Dear ImGui). Er listet die gebauten Spiele, startet die EXE als Kindprozess und zeigt nach dem Beenden wieder sein Menü.
 - **Grund:** recomp-ui bringt pro Spiel Startmenü, Einstellungen, Steuerung, Disc-Prüfung, In-Game-Menü und später den Setup-Assistenten mit. Das deckt große Teile der Phasen 8 und 9 ab, ohne Doppelarbeit. Der Collection-Launcher bleibt dadurch klein, und jedes Spiel läuft weiter allein. `module_api.h` und das Modulmodell folgen erst vor Android (siehe Entscheidung „separate EXEs“).
 - **Verworfen:** komplett eigener Launcher (viel Doppelung zum Ökosystem); nur recomp-ui mit dem externen Retro-Launcher als Hub (keine eigene Collection-Oberfläche, auf Android kein Ersatz).
+
+Am 2026-12-06 vom Nutzer so gewählt (Phase 5).
+
+### 2026-12-06 · Pulsdehnung beim Hämmern als Option, Standard aus
+- **Entscheidung:** Die Runtime bekommt eine Pulsdehnung (`controller.pulse_stretch`, 0–4 Frames). Standard ist 0, also originalgetreu wie die PS1. Spieler können sie im Einstellungsmenü einschalten, für ITF passt 2.
+- **Grund:** ITF liest das Pad nur jeden 2. Frame. Beim echten Tastatur-Hämmern gingen dadurch 3,6 % der Drücke verloren, mit Gamepad keine. Mit N = 2 kommt jeder Druck an (100 m: 12,13 → 11,95 s bzw. 11,67 → 11,39 s), längere Drücke bleiben bitgleich. Der Nutzer will das Original als Standard.
+- **Verworfen:** Flankenzähler über SDL-Events (löst die 25-Hz-Lesung nicht); Standard an (weicht vom Original ab).

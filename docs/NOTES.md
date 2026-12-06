@@ -209,3 +209,51 @@ International_Track___Field --disc <cue> --renderer opengl|software \
 - Der Boot-Ablauf (u. a. ob START das Intro-Video überspringt) hängt vom Inhalt von `saves/card*.mcd` ab. Seit recomp-ui gibt es zusätzlich `card2.mcd`, und `card1.mcd` hatte inzwischen weitere Einträge. Dadurch passt `games/itf1996/tests/race100.txt` nicht mehr.
 - Mit `--memcard-dir <leerer Ordner>` sind Läufe desselben Builds wieder bitgleich. Mit frischer Karte ignorierte der Titel aber START-Drücke an den naheliegenden Stellen (drei Ansätze, dann abgebrochen).
 - Für den Rauchtest in Phase 5: entweder eine feste Referenz-Speicherkarte als Testdatei (selbst erzeugt, nicht aus dem Spiel kopiert, nicht committet) oder Eingaben per RAM-Zustand statt fester Frames (Debugserver + Watchpoints).
+
+## Phase 5 – Input (2026-12-06, in Arbeit)
+
+### Wie ITF das Pad liest
+- Die Runtime tastet das Pad einmal pro VBlank ab (`sample_pad_into_sio`), mit `low_latency_input` zusätzlich direkt vor Present. ITF 1 wertet davon nur **jeden 2. Frame** aus (25 Hz). Gemessen mit Eingabeskripten (□/○ im Wechsel), 100 m im Turnier:
+
+  | Muster | Zeit |
+  |---|---|
+  | je 2 Frames | 6,72 s |
+  | je 3 Frames | 8,44 s |
+  | je 4 Frames | 10,31 s |
+  | je 1 Frame, ohne Pause | 17,58 s |
+  | 1 Frame an, 2 Frames Pause | 14,60 s |
+  | 1 Frame an, 1 Frame Pause | 19,30 s (wie ohne Hämmern) |
+
+- Drücke kürzer als 40 ms können also zwischen zwei Lesungen fallen.
+
+### Echte Verluste (`tools/mash_meter`, Nutzer hämmert je 10 s)
+- Tastatur: 14,3 Drücke/s, Haltedauer Median 46 ms, 35 % kürzer als 40 ms → **3,6 %** der Drücke gehen bei 25 Hz verloren (bei 50 Hz wären es 0,5 %).
+- Gamepad (8BitDo Ultimate 2): 7,3 Drücke/s, Median 56 ms → 0 % Verlust.
+- Abweichung vom Plan: Der geplante Flankenzähler über SDL-Events ist nicht nötig. Das Problem ist die 25-Hz-Lesung des Spiels, nicht die 50-Hz-Abtastung der Runtime. Lösung ist die Pulsdehnung beim Abtasten.
+
+### Pulsdehnung (Runtime-Option, Standard aus)
+- `runtime/src/pad_pulse_stretch.c`, Einstellung `controller.pulse_stretch` in `settings.toml` (0–4 Frames, 0 = aus = originalgetreu), im Einstellungsmenü unter „General“. Umgebungsvariable `PSX_PAD_PULSE_STRETCH` hat Vorrang (für Tests).
+- Jeder Druck dauert mindestens N Frames, danach mindestens N Frames losgelassen. Drücke in dieser Zeit werden gemerkt (höchstens 3) und nachgeliefert. Halten bleibt Halten. Drücke ohne Wartezeit kommen ohne Verzögerung an. Flanken werden bei jeder Abtastung erkannt, also auch bei der zweiten Abtastung vor Present.
+- Greift für alle lokalen Ports inkl. Multitap und für eingespielte Eingaben (Skript, Debugserver). Nicht in Netplay und nicht bei Replays. Ändert keine Spiellogik und kein Timing, nur das gelieferte Pad-Wort.
+- Für ITF sinnvoll ist N = 2 (passend zur 25-Hz-Lesung).
+
+### Tests der Pulsdehnung
+- Unit-Test `pad_pulse_stretch_test` (ctest): Pulslänge, Pausen, Warteschlange, Halten, getrennte Tasten und Spieler, mehrfache Abtastung im selben Frame.
+- Rauchtest ohne Option und mit `PSX_PAD_PULSE_STRETCH=2`: beide bitgleich zur Referenz (74 Dateien, Bild und Ton). Drücke ab 2–3 Frames Länge bleiben also unverändert, auch die Menü-Navigation.
+- Einstellung über `settings.toml` liefert dasselbe Ergebnis wie die Umgebungsvariable.
+- 100 m im Turnier, Zeiten von der Ergebnistafel:
+
+  | Eingabe | aus | N=1 | N=2 | N=3 | N=4 |
+  |---|---|---|---|---|---|
+  | □/○ 1 an, 1 Pause | 19,30 | 19,30 | 6,72 | 8,44 | 10,29 |
+  | □/○ 1 an, 2 Pause | 14,60 | | 8,44 | | |
+  | □/○ je 2 Frames | 6,72 | | 6,72 (bitgleich) | | |
+  | □/○ je 3 Frames | 8,44 | | 8,44 (bitgleich) | | |
+  | □/○ je 1 Frame, ohne Pause | 17,58 | | 17,58 (bitgleich) | | |
+  | echtes Tastatur-Hämmern, Phase 0 ms | 12,13 | 12,13 | 11,95 | 11,95 | |
+  | echtes Tastatur-Hämmern, Phase 10 ms | 11,67 | | 11,39 | | |
+  | echtes Gamepad-Hämmern | 16,15 | | 16,15 (bitgleich) | | |
+
+  „Echtes Hämmern“ = die `mash_meter`-Aufnahme des Nutzers, im 50-Hz-Raster als Eingabeskript nachgespielt.
+- Grenze: Bei unmenschlich schnellem Wechsel (□ und ○ je 1 Frame ohne Pause) überlappen die gedehnten Pulse. Das Spiel sieht dann beide Tasten gleichzeitig und wertet das nicht als Wechsel. Das Ergebnis bleibt gleich wie ohne Option, schlechter wird es nicht.
+- Nicht geprüft: Disziplinen mit Halten (Weitsprung-Winkel u. a.) im Spiel. Halten ist laut Unit-Test unverändert, nur ein erneuter Druck derselben Taste kurz nach dem Loslassen kommt bis zu N Frames später.
