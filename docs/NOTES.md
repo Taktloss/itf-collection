@@ -137,3 +137,53 @@ Angesehene Spielprojekte: DragonBallGTFinalBoutRecomp (mstan), Wipeout-3-Special
 ### Werkzeug
 - `tools/pad_driver.py tosel`: zurück zur Practice-Event-Auswahl über das Pause-Menü, geprüft per Screenshot (Infobox + dunkler Kopfbereich). Die Erkennung nur über die blaue Box war zu schwach (Hochsprung-Matte).
 - `waitgo` ist unzuverlässig, wenn es vor „SET“ startet (Tempoanzeige flackert bei Druck). Für Phase 5 durch RAM-Abfrage des Rennzustands ersetzen.
+
+## Phase 4 – Grafik, Ton, Timing von ITF 1 (2026-12-06)
+
+### Werkzeug: deterministischer Capture-Modus der Runtime
+psxrecomp hat einen unbeaufsichtigten Aufnahmemodus (`runtime/src/psx_capture.c`). Er ist für alle Vergleiche besser als der TCP-Debugserver:
+```
+International_Track___Field --disc <cue> --renderer opengl|software \
+  --input-script games/itf1996/tests/race100.txt \
+  --capture-out <ordner> --capture-size 1280x960 \
+  --capture-from 2400 --capture-to 5300 --capture-every 50 \
+  --capture-wav <ordner>/audio.wav --exit-at-frame 5310
+```
+- Eingaben kommen nur aus dem Skript (`<frame> TASTE[+TASTE]` bzw. `-` zum Loslassen). Echte Controller, Ton-Ausgabe und Pacing sind aus. Ein 100-m-Lauf (5300 Frames) braucht ≈ 16 s.
+- Ergebnis ist frame-genau reproduzierbar, auch die WAV-Datei (bitgleich über mehrere Läufe).
+- Die WAV-Datei beginnt bei `--capture-from`, nicht bei Frame 0.
+- **Nicht zwei Instanzen gleichzeitig starten:** Die zweite bricht mit „cannot publish state“ ab (gemeinsame Zustandsdatei neben der EXE).
+- **Achtung beim Debugserver:** Ein angeschlossener echter Controller wird automatisch übernommen und mischt sich in die per TCP eingespielten Drücke. Dadurch liefen frühere Vergleichsläufe auseinander. Für reproduzierbare Tests den Capture-Modus nehmen.
+- Gute Basis für `tools/smoke_test.sh` (Phase 5): Skript abspielen, Bilder/WAV gegen Referenz-Hashes prüfen.
+
+### Video-Optionen (Umgebungsvariablen haben Vorrang vor `settings.toml`)
+- `PSX_INTERNAL_RESOLUTION` nimmt Preset-Namen (`1x` … `32x`, `native`, `1080p`, `display`, `auto`). **Eine bloße Zahl gilt als Zeilenzahl**: `4` ergibt 1×, nicht 4×.
+- Spieler-Standard (`settings.toml`): 4×, Nearest, Dithering an, Supersampling 4× mit Antialiasing. Dynamische Auflösung (3×–6×) ist im OpenGL-Renderer aktiv.
+- PGXP (`PSX_GEOMETRY_CORRECTION`, `PSX_PERSPECTIVE_TEXTURING`), `PSX_DITHERING`, `PSX_TEXTURE_FILTER` (0 nearest, 1 bilinear).
+
+### Bildvergleich (Turnier-100 m + Weitsprung, Practice Diskus + Stabhochsprung)
+| Konfiguration | Ergebnis |
+|---|---|
+| A Software 1× (Referenz) | – |
+| B OpenGL 1× nearest | **pixelgleich mit A** in allen 59 (100 m) bzw. 347 Bildern (100 m + Weitsprung, Frames 5400–40000) |
+| C OpenGL 4× nearest | sauber; Bahnlinien bei 1× lückenhaft (dünne Polygone, wie auf PS1), bei 4× geschlossen |
+| D wie C + PGXP | kaum Unterschied (max. 2,9 % der Pixel), Modelle minimal ruhiger |
+| E wie C, Dithering aus, bilinear | Zuschauer und Bahntextur verwaschen, wirkt schlechter |
+| F Spieler-Standard | identisch mit C |
+
+- Keine Renderfehler in Stadion, Zuschauern, Netz (Diskus), Stab und Latte (Stabhochsprung) oder HUD gefunden.
+- Bewusste Effekte des Spiels, keine Fehler (in Software-Referenz identisch): halbtransparente HUD-Kästen, leere dunkle Videowand, „tropfender“ Schatten im Ergebnistext.
+- Noch nicht gegen DuckStation verglichen; der Software-Renderer von psxrecomp dient als Referenz.
+- Nicht in dieser Phase angesehen (nur in Phase 3 bei 4× gespielt): Kugel, Hammer, Speer, Dreisprung, Hochsprung, Hürden, Schwimmen. Blind-Skript über das Pausemenü scheitert: **im Practice-Pausemenü bestätigt × nicht**, die Wahl „EVENT SELECT“ bleibt stehen (erklärt auch die Wiederholungen von `pad_driver.py tosel`).
+
+### Timing
+- Fenster (`--hidden-window`): 1500 Frames in 30,00 s = **49,998 Hz**. Die Runtime schaltet beim Boot kurz auf NTSC (59,94) und dann auf PAL (50,00) und hält 50 Hz auch auf einem 175-Hz-Monitor.
+- Spieluhr gegen Guest-Frames (Capture, jedes Frame): Frame 4100 → 0,93 s, Frame 4500 → 8,94 s, also 8,01 s für 400 Frames (Soll 8,00). Das Spiel rendert mit **25 Bildern/s**, die Anzeige springt in 0,04er-Schritten. Die Zeit hängt an Frames, nicht an der Wanduhr: Bei Rucklern auf dem Host stimmt die Wertung trotzdem.
+- Hämmern per Skript (□/○ alle 3 Frames) ergab im Turnier **9,17 s**. Dort keine „Using trick?“-Meldung.
+
+### Ton
+- Die SPU läuft im Guest-Takt (768 Zyklen je Sample). Gemessen: genau 882 Samples je Frame (44 100 / 50), über 34 600 Frames ohne Abweichung. Bild und Ton bleiben synchron.
+- Software- und OpenGL-Lauf liefern bitgleiches Audio. Kein Clipping (Spitze 32 766).
+- Nur ein Stillabschnitt ≥ 1 s in 692 s (2,4 s beim Laden).
+- Steile Sample-Sprünge häufen sich im 12-s-Raster der Musik, in lauten Passagen und an Frame-Grenzen: Notenanschläge des VBlank-getakteten Sequenzers, keine Knackser.
+- **Offen:** Hören durch einen Menschen (Ansagen, Stadion-Atmosphäre, Musik) und Vergleich mit DuckStation.

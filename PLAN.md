@@ -23,8 +23,8 @@
 | 0 | Annahmen gegen psxrecomp-Doku prüfen, Plan anpassen | [x] |
 | 1 | Vorbereitung, Referenzprojekt baut | [x] (Framework statt Referenzspiel) |
 | 2 | Spiel 1 bootet, ein Event spielbar | [x] (100 m) |
-| 3 | Alle Overlays von Spiel 1 nativ, AOT | [x] (ITF 1 hat keine Overlays, wartet auf OK) |
-| 4 | Grafik, Ton, Timing Spiel 1 | [ ] |
+| 3 | Alle Overlays von Spiel 1 nativ, AOT | [x] (ITF 1 hat keine Overlays) |
+| 4 | Grafik, Ton, Timing Spiel 1 | [x] (Hörprobe und PAL-Entscheidung offen, wartet auf OK) |
 | 4b | Spiel 1 als Modul + erster Launcher | [ ] |
 | 5 | Input: Hämmern ohne Verluste, Multitap 4 Spieler (vorhanden, konfigurieren + prüfen) | [ ] |
 | 6a/6b | Linux + Windows | [ ] |
@@ -200,6 +200,8 @@ Ursprüngliche Annahme: Jedes Event lädt höchstwahrscheinlich eigenen Code von
 5. SPU: Stadion-Atmosphäre, Ansagen und XA-Audio prüfen.
 
 **Fertig, wenn:** ein kompletter Wettkampf sauber in Bild und Ton läuft.
+
+**Ergebnis (2026-12-06, Details in `docs/NOTES.md`):** OpenGL 1× ist pixelgleich mit dem Software-Renderer, 4× ohne Glitches, Ton bitgleich und frame-synchron, Spieluhr zählt Guest-Frames (50,00 Hz). Prüfweg ist der Capture-Modus der Runtime (`--input-script`, `--capture-*`) mit `games/itf1996/tests/race100.txt`. Offen: Hörprobe durch einen Menschen, Vergleich mit DuckStation, PAL-Vorschlag in `docs/DECISIONS.md`.
 
 ### Phase 4b – Spiel 1 als Modul + erster Launcher
 Früh umstellen, damit Spiel 2 von Anfang an ins richtige Gerüst passt.
