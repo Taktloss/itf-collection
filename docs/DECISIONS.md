@@ -40,3 +40,10 @@ Am 2026-12-06 vom Nutzer so gewählt (Phase 5).
 ### 2026-12-06 · ITF-Pads fest digital
 - **Entscheidung:** `games/itf1996/game.toml` `[controller] lock_mode = true` mit `default_mode = "digital"`. Die Modus-Auswahl entfällt, alle Plätze und der Multitap sind digital.
 - **Grund:** ITF (1996) ignoriert Pads im Analogmodus vollständig (gemessen: Spieler tritt nicht bei, Spiel hängt). Die erste Antwort „wählbar lassen“ beruhte auf meiner falschen Annahme, Analog betreffe nur den Stick; nach dem Befund vom Nutzer neu entschieden.
+
+## Vorschläge (offen)
+
+### 2026-12-06 · Verteilung als Ordner, kein AppImage
+- **Vorschlag:** Linux und Windows bekommen je einen Ordner (`dist/<plattform>/ITF-Collection/`), unter Windows zusätzlich als ZIP. Kein AppImage.
+- **Grund:** Das Spiel schreibt Einstellungen, Spielstände und Caches neben die EXE. In einem AppImage ist dieser Ort schreibgeschützt, die Runtime müsste dafür umgebaut werden. Der Ordner ist privat ohnehin genug, Abhängigkeiten (SDL3, freetype, harfbuzz, zlib, libcrypto) sind auf jedem Desktop-Linux vorhanden.
+- **Alternative:** AppImage mit Benutzerordner unter `~/.local/share`, erst wenn die Runtime einen frei wählbaren Datenordner kann.

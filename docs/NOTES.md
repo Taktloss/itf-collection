@@ -288,3 +288,30 @@ International_Track___Field --disc <cue> --renderer opengl|software \
 - Optionaler Mash-Assist aus dem Plan (Taste halten = automatisch hämmern) ist nicht gebaut; die Pulsdehnung deckt das Verlustproblem ab.
 - Upstream-Kandidaten: Komma-Taste in `keybinds.ini` nicht speicherbar; recomp-ui füllt leere Spieler auf; Tastatur wirkt für alle Spieler (psxrecomp) entgegen dem Kommentar in recomp-ui; Pulsdehnung und Capture für 8 Spieler als PR.
 - Die zwei Runtime-Commits im psxrecomp-Submodule (`itf/pad-pulse-stretch`) sind nur lokal; vor Phase 6b in einen Fork pushen oder upstream anbieten.
+
+## Phase 6 – Linux und Windows (2026-12-06)
+
+### Build
+- `tools/build_all.sh` baut Release jetzt mit LTO (`-DPSX_RUNTIME_IPO=ON`, upstream als experimentell markiert). `--no-lto` schaltet es ab. Gemessen: race100 bei 4× in 16,7 statt 18,5 s (rund 10 % schneller), Build rund 27 s. Rauchtest (race100 und race4, Software und OpenGL) bitgleich zur Referenz.
+- Neue Option `--platform windows`: Cross-Build mit MinGW-w64 nach `build-<typ>-win64`. Toolchain-Datei `tools/cmake/toolchain-mingw-w64.cmake` bindet die von psxrecomp ein und ergänzt die Fedora-Sysroot (`/usr/x86_64-w64-mingw32/sys-root/mingw`), sonst findet CMake `mingw64-SDL3` nicht.
+- Pakete für den Cross-Build (Fedora): `mingw64-gcc-c++ mingw64-SDL3 mingw64-zlib mingw64-openssl mingw64-freetype mingw64-harfbuzz`, zum Testen `wine`. zlib ist Pflicht (recomp-persistence-core), OpenSSL, Freetype und Harfbuzz sucht CMake nur optional, sie werden aber gefunden und genutzt.
+- Der generierte Spiel-C-Code ist plattformunabhängig: einmal erzeugen, dann mit `--skip-generate` für Windows bauen. Windows-Build von ITF rund 55 s.
+- Importe der Windows-EXEs: Spiel nur `SDL3.dll` und `zlib1.dll` (Rest Windows-Systembibliotheken), Launcher `SDL3.dll` und die GCC-Laufzeit (`libstdc++-6`, `libgcc_s_seh-1`, `libwinpthread-1`).
+
+### Pakete (`tools/package.sh`)
+- Aufruf `tools/package.sh --platform linux|windows`. Ausgabe `dist/<plattform>/ITF-Collection/` (gitignored): Launcher mit `fonts/`, darunter `games/<spiel>/` mit EXE, `game.toml`, `game_options.toml`, `bios/` (nur OpenBIOS mit Lizenz), `mods/`, `assets/` und der mitgelieferten `keybinds.ini` aus `shared/input`, dazu `LIESMICH.txt`.
+- Windows: DLLs werden rekursiv über die Importtabelle (`objdump -p`) aus der MinGW-Sysroot eingesammelt; was dort nicht liegt, gehört zu Windows.
+- Bewusst **nicht** im Paket: `disc.cfg`, `bios.cfg`, `settings.toml`, `input.ini` (trug die GUID des eigenen 8BitDo-Pads), Spielstände, `overlay_captures.json`, Laufzeit-Caches. `input.ini` legt die Runtime beim ersten Start selbst an.
+- Größe: Linux 24 MB, Windows 79 MB (ZIP 27 MB). Die Windows-EXE ist größer, weil statisch gelinkte Bibliotheken und Symbole mit drin sind.
+- `overlay_toolchain/` (TinyCC für Laufzeit-Kompilierung) liegt nicht bei. ITF 1 hat keine Overlays, Lücken liefen ohnehin im Interpreter. Für ITF 2 neu prüfen.
+
+### Tests
+- Linux-Paket: Launcher aus einer Kopie von `dist/linux` mit `--autostart itf1996 --quit-after-game -- <capture-args>`, race100 mit Software-Renderer: bitgleich zur Referenz. Erststart ohne `disc.cfg`/`settings.toml`: startet ohne Absturz und wartet auf die Disc (Dialog selbst nicht angesehen).
+- Windows unter Wine (Wine 11.21 Staging, Software-Renderer, Spiel-EXE direkt): race100 **bitgleich** zur Linux-Referenz (Bilder und Ton), 28 s. Über den Windows-Launcher mit OpenGL: ebenfalls bitgleich. Ein MinGW-Build rechnet also exakt wie der Linux-Build.
+- Disc-Pfade unter Wine als `Z:\...` übergeben.
+- Nicht geprüft: echtes Windows (Nutzer, mit `dist/ITF-Collection-windows.zip`), Gamepads und Tastatur unter Windows, Vollbild und Fensterwechsel.
+
+### Offen nach Phase 6
+- Test auf echtem Windows durch den Nutzer.
+- Variante B aus dem Plan (MSVC/GitHub Actions) nicht gebaut; der MinGW-Cross-Build reicht. Für CI müssten die lokalen Runtime-Commits (`itf/pad-pulse-stretch`) erst in einen Fork oder upstream.
+- AppImage statt Ordner: nicht gemacht (siehe Vorschlag in `docs/DECISIONS.md`).
