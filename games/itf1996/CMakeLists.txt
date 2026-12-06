@@ -13,12 +13,24 @@ endif()
 project(itf1996 LANGUAGES C CXX)
 
 # --- Opt-in product surfaces (OFF by default in the framework) -------------
-# Scaffold prompts / flags fill these. Without recomp-ui, PSX_RECOMP_UI is OFF.
-# The wizard (WIZARD_CMAKE_BLOCK / ENABLE_SETUP_WIZARD) is the first-run disc
-# picker; releases are compiled from the committed generated/ C, so it never
-# needs to generate or rebuild anything on a player's machine.
-set(PSX_RECOMP_UI OFF CACHE BOOL
-    "No recomp-ui submodule in this scaffold" FORCE)
+# recomp-ui (Startmenü, Einstellungen, In-Game-Menü) aus dem gemeinsamen
+# Root-Submodule (docs/DECISIONS.md, Launcher-Entscheidung). Setup-Assistent
+# und Netplay bleiben vorerst aus (Phase 9 bzw. später).
+option(ITF_WITH_RECOMP_UI "recomp-ui-Startmenü einbauen" ON)
+if(ITF_WITH_RECOMP_UI)
+    # FORCE nur, wenn leer: ältere Build-Ordner haben hier "" im Cache stehen.
+    if(NOT RECOMP_UI_ROOT)
+        set(RECOMP_UI_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../recomp-ui" CACHE PATH
+            "Path to recomp-ui" FORCE)
+    endif()
+    if(NOT EXISTS "${RECOMP_UI_ROOT}/recomp_ui.cmake")
+        message(FATAL_ERROR "recomp-ui fehlt unter ${RECOMP_UI_ROOT}: "
+            "git submodule update --init --recursive")
+    endif()
+    set(PSX_RECOMP_UI ON CACHE BOOL "Build the shared recomp-ui launcher" FORCE)
+else()
+    set(PSX_RECOMP_UI OFF CACHE BOOL "Build the shared recomp-ui launcher" FORCE)
+endif()
 # Full netplay UI — enable after adding recomp-ui + testing:
 # if(EXISTS "${PSXRECOMP_ROOT}/lib/recomp-net/CMakeLists.txt")
 #     set(PSX_NETPLAY ON CACHE BOOL "…" FORCE)
