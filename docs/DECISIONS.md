@@ -15,12 +15,17 @@ Beide Vorschläge aus Phase 0 am 2026-12-06 bestätigt.
 - **Entscheidung:** Auf Desktop zuerst **separate EXEs** (Launcher startet `itf1996`/`itf2000` per `execv`/`CreateProcess`). Das Modulmodell (`.so`/`.dll` mit `itf_game_main`) folgt spätestens vor Android als eigener, upstream-fähiger Runtime-Commit.
 - **Grund:** psxrecomp baut die Runtime direkt per `add_executable` ins Spiel (kein SHARED-Target, kein PIC, keine Visibility, `main()` in `runtime/src/main.cpp`). Separate EXEs funktionieren ohne Runtime-Eingriff und passen zum Prozess-Neustart-Modell, das ohnehin nötig ist (globaler Zustand, Beenden per `std::exit`).
 
-## Vorschläge (offen)
+Beide Vorschläge aus Phase 4 am 2026-12-06 bestätigt.
 
-### Phase 4 · PAL 50 Hz beibehalten
-- **Vorschlag:** ITF 1 läuft mit 50 Hz wie die PAL-Disc. Kein 60-Hz-Modus, keine Beschleunigung der Spiellogik. Flüssigere Darstellung höchstens später als reine Bildinterpolation (Phase 8).
+### 2026-12-06 · PAL 50 Hz beibehalten
+- **Entscheidung:** ITF 1 läuft mit 50 Hz wie die PAL-Disc. Kein 60-Hz-Modus, keine Beschleunigung der Spiellogik. Flüssigere Darstellung höchstens später als reine Bildinterpolation (Phase 8).
 - **Grund:** Spieluhr und Weiten hängen an Guest-Frames (gemessen: 400 Frames = 8,01 s Spielzeit). 60 Hz würde Zeiten und Hämmer-Tempo verfälschen und verstößt gegen CLAUDE.md. psxrecomp hält 50 Hz auch auf 175-Hz-Monitoren sauber (49,998 Hz gemessen).
 
-### Phase 4 · Grafik-Standard für ITF 1
-- **Vorschlag:** Spieler-Standard so lassen: OpenGL, 4× intern, Nearest, Dithering an, PGXP aus. PGXP und bilinearer Filter nur als Option (Phase 8 / Presets).
+### 2026-12-06 · Grafik-Standard für ITF 1
+- **Entscheidung:** Spieler-Standard so lassen: OpenGL, 4× intern, Nearest, Dithering an, PGXP aus. PGXP und bilinearer Filter nur als Option (Phase 8 / Presets).
 - **Grund:** 4× schließt die Lücken in den Bahnlinien ohne Nebenwirkungen. PGXP bringt bei ITF 1 kaum sichtbaren Gewinn. Bilinear macht Zuschauer und Bahn matschig.
+
+### 2026-12-06 · Launcher: recomp-ui pro Spiel + kleiner Collection-Launcher
+- **Entscheidung:** `recomp-ui` kommt als zweites Root-Submodule dazu (Pin `41db92da41`, zeitgleich mit dem psxrecomp-Pin) und wird in jedes Spiel gebaut (`PSX_RECOMP_UI=ON`). Darüber sitzt ein eigener, kleiner Collection-Launcher (`launcher/`, SDL3 + Dear ImGui). Er listet die gebauten Spiele, startet die EXE als Kindprozess und zeigt nach dem Beenden wieder sein Menü.
+- **Grund:** recomp-ui bringt pro Spiel Startmenü, Einstellungen, Steuerung, Disc-Prüfung, In-Game-Menü und später den Setup-Assistenten mit. Das deckt große Teile der Phasen 8 und 9 ab, ohne Doppelarbeit. Der Collection-Launcher bleibt dadurch klein, und jedes Spiel läuft weiter allein. `module_api.h` und das Modulmodell folgen erst vor Android (siehe Entscheidung „separate EXEs“).
+- **Verworfen:** komplett eigener Launcher (viel Doppelung zum Ökosystem); nur recomp-ui mit dem externen Retro-Launcher als Hub (keine eigene Collection-Oberfläche, auf Android kein Ersatz).
