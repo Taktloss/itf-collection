@@ -266,3 +266,14 @@ International_Track___Field --disc <cue> --renderer opengl|software \
 - Test `games/itf1996/tests/race4.txt`: 4 Spieler, 100 m, P1/P2/P3 hämmern im 2er/3er/4er-Takt, P4 gar nicht. Ergebnis 6,72 / 8,44 / 10,29 / 19,30 s, genau wie die Einzelmessungen. Jedes Pad steuert also seinen eigenen Läufer. Mit Pulsdehnung 2 und 1-Frame-Tippern auf P4: P4 6,72 s, die anderen unverändert.
 - `race4` ist jetzt zweites Szenario im Rauchtest (bis Frame 7100, inkl. Ergebnistafel). `race100` ist zwischen altem und neuem Runtime-Stand bitgleich.
 - Nicht geprüft: Vergleich mit DuckStation und echte 4 Gamepads. Das folgt mit der Controller-Zuordnung von Hand.
+
+### Controller-Zuordnung
+- Gamepads: Gerät `auto` (bzw. „gamepad“) pro Spieler im Steuerungsmenü von recomp-ui bzw. `settings.toml` `pN_device`. `open_player` gibt jedem Platz ein eigenes Pad, das ein anderer Platz noch nicht belegt hat. Eine feste Zuordnung geht per GUID.
+- Fund: Die Runtime wertet `keybinds.ini` für **jeden** Spieler aus, auch wenn er ein Gamepad hat (`pad_sources_for`: `keybinds` immer an, so gewollt für Maus-plus-Pad). Die Upstream-Standardbelegung ist für alle 5 Spieler gleich. Wer an der Tastatur hämmert, hämmert also für alle Spieler mit, die ein Gerät haben.
+- Lösung im Projekt (ohne Runtime-Änderung): `shared/input/keybinds.ini` mit zwei getrennten Hälften, Spieler 3–5 ohne Tasten. Der Build legt sie nur neben die EXE, wenn dort noch keine `keybinds.ini` liegt (`tools/cmake/copy_if_missing.cmake`).
+  - P1 links: WASD, □ Z, ○ X, × C, △ V, Start Tab, Select Q (L1 E, L2 F, R1 R, R2 G)
+  - P2 rechts: Pfeile, △ I, □ J, × K, ○ L, Start Enter, Select Rechts-Shift (L1 U, L2 7, R1 O, R2 9)
+- Abweichung von der abgestimmten Belegung: P2 sollte □ M, ○ Komma, × Punkt, △ L bekommen. In `keybinds.ini` trennt ein Komma aber die Zweitbelegung („X, Mouse1“), die Komma-Taste lässt sich nicht speichern (Upstream-Kandidat). Darum das Rauten-Muster I/J/K/L.
+- Test gegen den Runtime-Parser (`psx_keybinds.c`): 28 Tasten belegt, keine Taste löst zwei Spieler aus, Spieler 3–5 reagieren auf keine Taste. Speichern und Neuladen ändert nichts.
+- Pad-Modus bleibt wählbar (Nutzerentscheidung). Hinweis: Im Analogmodus steuert der linke Stick nicht das Steuerkreuz, nur das echte Steuerkreuz. Auf dem Multitap sind die Pads digital, solange `multitap_analog` aus ist (in der Nutzer-`settings.toml` steht es derzeit auf an).
+- Tastatur-Ghosting: Viele Tastaturen erkennen nicht beliebig viele gleichzeitige Tasten. Bei 2 Spielern, die gleichzeitig hämmern, kann das Drücke kosten. Das hängt an der Hardware und ist von Hand zu prüfen.
