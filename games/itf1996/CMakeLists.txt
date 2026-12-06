@@ -80,3 +80,14 @@ foreach(_PSX_RUNTIME_CONFIG game.toml game_options.toml)
             VERBATIM)
     endif()
 endforeach()
+
+# Tastaturbelegung für 2 Spieler (shared/input/keybinds.ini). Nur anlegen,
+# wenn noch keine keybinds.ini neben der EXE liegt: die Runtime und recomp-ui
+# schreiben Nutzeränderungen in dieselbe Datei.
+add_custom_command(TARGET psx-runtime POST_BUILD
+    COMMAND ${CMAKE_COMMAND}
+        -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/../../shared/input/keybinds.ini
+        -DDST=$<TARGET_FILE_DIR:psx-runtime>/keybinds.ini
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/../../tools/cmake/copy_if_missing.cmake
+    COMMENT "Staging keybinds.ini (falls fehlend)"
+    VERBATIM)
