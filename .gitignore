@@ -44,3 +44,7 @@ games/*/psxrecomp
 
 # Laufberichte der Runtime (landen im aktuellen Verzeichnis)
 psx_last_run_report.json
+
+# Signierschlüssel nie committen
+*.keystore
+*.jks
