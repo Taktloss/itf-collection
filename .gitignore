@@ -40,3 +40,6 @@ out/
 
 # Lokaler Symlink auf das gemeinsame Submodule (legt tools/build_all.sh an)
 games/*/psxrecomp
+
+# Laufberichte der Runtime (landen im aktuellen Verzeichnis)
+psx_last_run_report.json
