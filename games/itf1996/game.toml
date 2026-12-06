@@ -46,6 +46,10 @@ aspect_ratio = "4:3"
 
 [controller]
 default_mode = "digital"
+# ITF (1996) kennt nur das digitale Pad: Ein Pad im Analogmodus (ID 0x73)
+# ignoriert das Spiel komplett (docs/NOTES.md, Phase 5). Alle Plätze und der
+# Multitap bleiben deshalb fest digital, die Modus-Auswahl entfällt.
+lock_mode = true
 
 # Online mount gate: digests + track count + optional TOC fingerprint
 # (see docs/NETPLAY.md).
