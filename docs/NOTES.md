@@ -322,7 +322,7 @@ International_Track___Field --disc <cue> --renderer opengl|software \
 - Variante B aus dem Plan (MSVC/GitHub Actions) nicht gebaut; der MinGW-Cross-Build reicht. Für CI müssten die lokalen Runtime-Commits (`itf/pad-pulse-stretch`) erst in einen Fork oder upstream.
 - Eigenes Icon für Launcher und AppImage.
 
-## Phase 6c – Android (2026-12-06, in Arbeit)
+## Phase 6c – Android (2026-12-06 bis 2026-12-07)
 
 ### Abweichungen vom Plan
 - **minSdk 29 statt 24:** `dma.c` der Runtime nutzt `timespec_get`, das Bionic erst ab API 29 hat. Android 10 ist ohnehin die Untergrenze für brauchbare Leistung.
@@ -335,6 +335,7 @@ International_Track___Field --disc <cue> --renderer opengl|software \
 - SDL3 3.4.10 wird statisch gelinkt, Quelle aus `~/.cache/itf-collection/src/SDL3-3.4.10` (Tarball geprüft, `PSX_SDL3_SOURCE_DIR`).
 - **Achtung:** Beim ersten Konfigurieren hat CMake libwebp (feste Version wie unter Linux) selbst von GitHub geladen. Für reproduzierbare Builds sollte auch das aus einem lokalen Cache kommen.
 - Runtime-Anpassungen für GLES-Link: `glClearDepth` → `glClearDepthf`, `glGetTexImage` im Stereo-Dump durch FBO-Readback ersetzt. recomp-ui: GLESv3/EGL statt OpenGL, SDL3-Name für den internen Speicherpfad.
+- **Release-Signatur:** eigener Schlüssel `~/.config/itf-collection/release.keystore` (Alias `itf`, RSA 4096, außerhalb des Repos, `*.keystore`/`*.jks` stehen in `.gitignore`). Bauen mit `ITF_ANDROID_KEYSTORE=… ITF_ANDROID_KEY_ALIAS=itf tools/build_all.sh … --platform android`; `apksigner` fragt das Kennwort im Terminal ab. Zertifikat SHA-256 `f94cb60a06ab36fb77659e823fd18d366e1f1b9ed43c17d64e6d8eb07b604ac5`. Ohne die Variablen wird mit dem Debug-Schlüssel signiert; beide Signaturen sind nicht update-kompatibel (vorher deinstallieren). Erste Release-APK (arm64 und x86_64, 57 MB): 2026-12-06.
 - `ITF_ANDROID_DEBUGGABLE=1` baut ein debuggable APK: `adb run-as` und Startparameter per Intent (`--es autostart itf1996 --esa args a,b`).
 
 ### Laufzeit
@@ -404,3 +405,16 @@ International_Track___Field --disc <cue> --renderer opengl|software \
 - Test auf dem Pad (2026-12-06): Plugin aktiv laut logcat, keine Shader-Fehler, Hämmern, Menütaste und Editor funktionieren laut Nutzer.
 - **Spielmenü per Touch:** Das Menü mit Display/Audio/Game ist bei ITF das Ersatzmenü der Runtime (`psx_runtime_menu.c`, Software-Bild 640×480, über das ganze Fenster gestreckt). recomp-ui übernimmt das Menü absichtlich nur bei Spielen mit mehreren Discs (`p_attach`, `default_selection`). Das Ersatzmenü bekam bisher nur Tasten und Gamepad. Neu in der Runtime: `psx_runtime_menu_pointer()` reicht Finger und linke Maustaste an `recomp_runtime_ui_handle_pointer` weiter. Unter Android nutzt das Menü die Touch-Ansicht (größere Zeilen, −/+, Leiste mit Zurück/Hoch/Runter/Schließen). Bei offenem Menü zeichnet das Touch-Plugin nichts und löst nichts aus. Auf dem Pad getestet (2026-12-06).
 - Bisher nur ITF 1996. ITF 2 bekommt dasselbe Paket, sobald das Modul existiert.
+
+### Abschluss Phase 6c
+- Release-APK mit eigenem Schlüssel auf dem Xiaomi Pad 6 neu installiert: Spiel, Touch-Steuerung, Touch im Spielmenü und Bluetooth-Gamepad laufen (Nutzertest 2026-12-07).
+- Gerätetest race100 auf dem Pad besteht mit Toleranz, Ton bitgleich. Desktop-GLES bitgleich zu den Referenzen.
+
+### Offen nach Phase 6c
+- Pixel 9 (Tensor G4, Mali) nicht getestet. Grenzfall im Gerätetest: Bild 5700 lag auf dem Pad bei 28 von 32 erlaubten großen Abweichungen.
+- Emulator: halbtransparente Wolken grau statt weiß (GL-Übersetzer ohne Erweiterungen), Ursache offen.
+- Einzelne Ruckler (Frame-Ausreißer) auf dem Pad nicht gemessen, nur der Mittelwert.
+- `adb install` auf Xiaomi gesperrt; Installation von Hand aus dem Download-Ordner.
+- libwebp kommt beim ersten Konfigurieren noch aus dem Netz (siehe Build).
+- Spielmenü ausbauen: nach Phase 8 verschoben (PLAN.md).
+- ITF 2 bekommt das Touch-Paket, sobald das Modul existiert (Phase 7).

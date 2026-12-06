@@ -28,7 +28,7 @@
 | 4b | Spiel 1 als Modul + erster Launcher | [x] (EXE statt Modul, recomp-ui pro Spiel) |
 | 5 | Input: Hämmern ohne Verluste, Multitap 4 Spieler (vorhanden, konfigurieren + prüfen) | [x] (Pulsdehnung als Option, Pads fest digital, DuckStation-Vergleich und 4 echte Pads offen) |
 | 6a/6b | Linux + Windows | [x] (Ordner-Pakete und AppImage, Windows per MinGW, unter Wine bitgleich, echter Windows-Test offen, wartet auf OK) |
-| 6c | Android | [ ] |
+| 6c | Android | [x] (Xiaomi Pad 6: GLES 3, Touch mit Editor, Gamepad, eigener Schlüssel; Pixel 9 und Emulator-Bildfehler offen, wartet auf OK) |
 | 7 | Spiel 2 | [ ] |
 | 7b | Collection fertig | [ ] |
 | 8 | Grafikverbesserungen (FSR usw.) | [ ] |
