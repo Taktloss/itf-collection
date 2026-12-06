@@ -1,6 +1,9 @@
 # ITF 1 (SLES-00333): Turnier-100m, frame-genau für --input-script.
 # Titel -> START -> Name (START) -> Land (X) -> 100m-Intro (START) -> X;
 # ab Frame 4100 hämmert P1 900 Frames lang abwechselnd O/□. Ergebnis: 9,17 s (NWR).
+# ACHTUNG: Frames gelten nur für den Memory-Card-Stand vom 2026-12-06 früh
+# (card1 mit Phase-3-Eintrag, ohne card2). Mit anderem Kartenstand verschiebt
+# sich der Boot; robust machen in Phase 5 (docs/NOTES.md, Phase 4b).
 # Format: <frame> TASTE[+TASTE] | -  (siehe psxrecomp runtime/src/psx_capture.c)
 1700 START
 1704 -

@@ -187,3 +187,25 @@ International_Track___Field --disc <cue> --renderer opengl|software \
 - Nur ein Stillabschnitt ≥ 1 s in 692 s (2,4 s beim Laden).
 - Steile Sample-Sprünge häufen sich im 12-s-Raster der Musik, in lauten Passagen und an Frame-Grenzen: Notenanschläge des VBlank-getakteten Sequenzers, keine Knackser.
 - **Offen:** Hören durch einen Menschen (Ansagen, Stadion-Atmosphäre, Musik) und Vergleich mit DuckStation.
+
+## Phase 4b – recomp-ui und Collection-Launcher (2026-12-06)
+
+### recomp-ui
+- Root-Submodule `recomp-ui`, Pin `41db92d` (zeitgleich mit dem psxrecomp-Pin). Eingebunden in `games/itf1996/CMakeLists.txt` über `RECOMP_UI_ROOT` (zeigt auf `../../recomp-ui`, weil die Runtime sonst nur `<projekt>/recomp-ui` sucht). Schalter `ITF_WITH_RECOMP_UI` (Standard an), damit sich zum Vergleich auch ohne Startmenü bauen lässt.
+- Ohne `--disc` öffnet das Spiel das recomp-ui-Startmenü; mit `--disc` (und im Capture-Modus) bootet es direkt wie bisher.
+- Skriptbar und unsichtbar für Tests: `LNG_TEST_HIDDEN=1 LNG_SCRIPT="wait:20;shot:a.png;view:settings;shot:b.png;quit"` (Befehle in `recomp-ui/src/common/launcher_debug.h`).
+- Auffällig: Das Startmenü zeigt 5 Spieler-Tabs, weil wir für den Multitap mit `MAX_PLAYERS 5` bauen. ITF unterstützt 4. Für Phase 5 vormerken.
+- Setup-Assistent (`PSX_SETUP_WIZARD`) und Netplay bleiben aus.
+
+### Collection-Launcher (`launcher/`)
+- SDL3 + Dear ImGui (vendored in recomp-ui) + Lato-Schriften aus recomp-ui (OFL, `NOTICE.md` wird mitkopiert). Kein Spielcode, darf öffentlich gebaut werden.
+- Sucht pro Spiel die EXE in `<launcher>/games/<id>/` (späteres Paket-Layout) und in `--games-root` (Standard `<launcher>/../../games`, also `games/<id>/build-release`, dann `build-dev`). Fehlt ein Spiel, wird es ausgegraut („nicht gebaut“), das andere bleibt spielbar.
+- Start per `SDL_CreateProcessWithProperties` mit Arbeitsordner = EXE-Ordner (das Spiel erwartet `game.toml`, BIOS und Saves daneben). Das Menüfenster ist solange versteckt; nach dem Spielende (auch Exit-Code ≠ 0) erscheint es wieder. „Zurück zum Menü“ = im Spiel beenden.
+- Testschalter: `--hidden`, `--shot <png>`, `--autostart <id>`, `--quit-after-game`, `-- <args>` (an das Spiel durchgereicht).
+- Nachweis: Capture-Lauf (3000 Frames, frische Memory Card) direkt gestartet und über den Launcher gestartet sind bitgleich in Bild und WAV. Zyklus Launcher → recomp-ui-Startmenü → Beenden → Launcher geprüft (Exit-Code 0).
+- Nicht geprüft: Windows-Start (`SDL_CreateProcess` ist plattformübergreifend, Test in Phase 6b), Gamepad-Bedienung des Launchers am echten Gerät, Rückweg über das In-Game-Menü von Hand.
+
+### Offener Punkt: Eingabeskripte hängen vom Memory-Card-Stand ab
+- Der Boot-Ablauf (u. a. ob START das Intro-Video überspringt) hängt vom Inhalt von `saves/card*.mcd` ab. Seit recomp-ui gibt es zusätzlich `card2.mcd`, und `card1.mcd` hatte inzwischen weitere Einträge. Dadurch passt `games/itf1996/tests/race100.txt` nicht mehr.
+- Mit `--memcard-dir <leerer Ordner>` sind Läufe desselben Builds wieder bitgleich. Mit frischer Karte ignorierte der Titel aber START-Drücke an den naheliegenden Stellen (drei Ansätze, dann abgebrochen).
+- Für den Rauchtest in Phase 5: entweder eine feste Referenz-Speicherkarte als Testdatei (selbst erzeugt, nicht aus dem Spiel kopiert, nicht committet) oder Eingaben per RAM-Zustand statt fester Frames (Debugserver + Watchpoints).

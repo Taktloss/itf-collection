@@ -24,8 +24,8 @@
 | 1 | Vorbereitung, Referenzprojekt baut | [x] (Framework statt Referenzspiel) |
 | 2 | Spiel 1 bootet, ein Event spielbar | [x] (100 m) |
 | 3 | Alle Overlays von Spiel 1 nativ, AOT | [x] (ITF 1 hat keine Overlays) |
-| 4 | Grafik, Ton, Timing Spiel 1 | [x] (Hörprobe und PAL-Entscheidung offen, wartet auf OK) |
-| 4b | Spiel 1 als Modul + erster Launcher | [ ] |
+| 4 | Grafik, Ton, Timing Spiel 1 | [x] (Hörprobe offen) |
+| 4b | Spiel 1 als Modul + erster Launcher | [x] (EXE statt Modul, recomp-ui pro Spiel, wartet auf OK) |
 | 5 | Input: Hämmern ohne Verluste, Multitap 4 Spieler (vorhanden, konfigurieren + prüfen) | [ ] |
 | 6a/6b | Linux + Windows | [ ] |
 | 6c | Android | [ ] |
@@ -205,11 +205,12 @@ Ursprüngliche Annahme: Jedes Event lädt höchstwahrscheinlich eigenen Code von
 
 ### Phase 4b – Spiel 1 als Modul + erster Launcher
 Früh umstellen, damit Spiel 2 von Anfang an ins richtige Gerüst passt.
-1. `module_api.h` festlegen: `itf_game_main(const itf_config*)`, Metadaten-Struct (Titel, Serial, Hashes), Rückgabewert „Zurück zum Menü“ vs. „Beenden“.
-2. Spiel 1 als Shared Library bauen, nur `itf_game_main` exportieren. Mit `nm -D` prüfen, dass sonst nichts sichtbar ist.
-3. Minimaler Launcher: Liste mit einem Eintrag, Disc-Import, startet das Modul. Neustart-Logik für „Zurück zum Menü“.
+**Umgesetzt (2026-12-06), abweichend vom ursprünglichen Plan** (Entscheidungen „separate EXEs“ und „Launcher“ in `docs/DECISIONS.md`):
+1. ~~`module_api.h`~~ → verschoben bis vor Android. Metadaten stehen vorerst in `launcher/src/games.h`, Disc-Hashes in `games/<id>/catalog_identity.json`.
+2. ~~Shared Library~~ → Spiel 1 bleibt eine EXE, jetzt **mit recomp-ui** (Root-Submodule `recomp-ui`, `ITF_WITH_RECOMP_UI=ON`): Startmenü mit Disc-Wahl, Controllern, Memory Cards, Einstellungen, In-Game-Menü.
+3. Collection-Launcher `launcher/` (SDL3 + Dear ImGui aus recomp-ui): listet die Spiele, graut fehlende aus, startet die EXE als Kindprozess (`SDL_CreateProcess`, Arbeitsordner = EXE-Ordner) und zeigt nach dem Spielende wieder das Menü. Gebaut über `tools/build_all.sh` (`--launcher-only` ohne Disc).
 
-**Fertig, wenn:** Spiel 1 läuft über den Launcher genauso wie als eigene Binary.
+**Fertig, wenn:** Spiel 1 läuft über den Launcher genauso wie als eigene Binary. → Nachgewiesen: Capture-Lauf direkt und über den Launcher bitgleich (Bild und Ton).
 
 ### Phase 5 – Input: Button-Mashing und 4 Spieler (in `shared/input`)
 Track & Field lebt vom schnellen Tastenhämmern. Das ist die eigentliche Besonderheit dieses Projekts.
@@ -390,8 +391,8 @@ Nicht eigenmächtig entscheiden, sondern mit Vorschlag nachfragen und in `docs/D
 | Frage | Optionen | Wann |
 |-------|----------|------|
 | Monorepo oder Einzel-Repos | Monorepo (Ziel) / zwei Repos + Collection | Phase 0/2 – Vorschlag liegt vor |
-| Erster Desktop-Weg | separate EXEs / gleich Module (Runtime-Patch) | Phase 4b – Vorschlag liegt vor |
-| Launcher-UI | recomp-ui erweitern / eigenes SDL3+Dear-ImGui-Menü | Phase 4b |
+| Erster Desktop-Weg | separate EXEs / gleich Module (Runtime-Patch) | entschieden: separate EXEs |
+| Launcher-UI | recomp-ui erweitern / eigenes SDL3+Dear-ImGui-Menü | entschieden: beides (siehe DECISIONS.md) |
 | Android-Renderer | OpenGL ES 3.2 / Vulkan | Phase 6c |
 | Windows-Build | MinGW-Cross von Linux / MSVC in VM bzw. CI | Phase 6b |
 | PAL-Timing | 50 Hz beibehalten / 60-Hz-Option | Phase 4 |
