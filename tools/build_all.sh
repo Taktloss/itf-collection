@@ -15,13 +15,19 @@
 #   --bios <datei>      optionales Retail-BIOS (sonst OpenBIOS)
 #   --build-type <typ>  Release (Standard), Dev (optimiert + TCP-Debugserver)
 #                       oder Debug (unoptimiert + Debugserver)
+#   --platform <p>      linux (Standard) oder windows (Cross-Build mit
+#                       MinGW-w64, braucht mingw64-gcc/-SDL3/-zlib u. a.)
+#   --no-lto            Release ohne LTO (Standard: Release mit LTO)
 #   --skip-generate     nur bauen (generated/ muss schon existieren)
 #   --launcher-only     nur den Collection-Launcher bauen (keine Disc nötig)
 #   -h, --help          diese Hilfe
 #
-# Compiler: $CC/$CXX, Standard gcc/g++.
+# Compiler: $CC/$CXX, Standard gcc/g++ (windows: x86_64-w64-mingw32-*).
 # Ausgabe: games/<spiel>/build-release | build-dev | build-debug,
-#          launcher/build-release | build-dev | build-debug/itf-collection
+#          launcher/build-release | build-dev | build-debug/itf-collection,
+#          bei windows mit Endung -win64 (z. B. build-release-win64).
+# Der generierte Spiel-C-Code ist plattformunabhängig: einmal erzeugen,
+# dann mit --skip-generate für die zweite Plattform bauen.
 # Exit-Codes: 0 ok, 1 Build-Fehler, 2 Aufruffehler, 3 Disc passt nicht.
 set -euo pipefail
 
@@ -35,6 +41,8 @@ BIOS=""
 BUILD_TYPE="Release"
 SKIP_GENERATE=0
 LAUNCHER_ONLY=0
+PLATFORM=linux
+LTO=1
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -44,6 +52,8 @@ while [ $# -gt 0 ]; do
         --bios) BIOS=$2; shift 2 ;;
         --build-type) BUILD_TYPE=$2; shift 2 ;;
         --skip-generate) SKIP_GENERATE=1; shift ;;
+        --platform) PLATFORM=$2; shift 2 ;;
+        --no-lto) LTO=0; shift ;;
         --launcher-only) LAUNCHER_ONLY=1; shift ;;
         -h|--help) usage 0 ;;
         *) echo "Unbekannte Option: $1" >&2; usage 2 ;;
@@ -55,6 +65,20 @@ case "$BUILD_TYPE" in
     Dev)     BUILD_DIR=build-dev;     CMAKE_TYPE=Release; DEBUG_TOOLS=ON ;;
     Debug)   BUILD_DIR=build-debug;   CMAKE_TYPE=Debug;   DEBUG_TOOLS=ON ;;
     *) echo "Fehler: --build-type muss Release, Dev oder Debug sein" >&2; exit 2 ;;
+esac
+# LTO nur für Release: ~10 % schneller, Ergebnis bitgleich (docs/NOTES.md, Phase 6).
+IPO=OFF
+[ "$BUILD_TYPE" = Release ] && [ "$LTO" -eq 1 ] && IPO=ON
+
+COMPILER_ARGS=(-DCMAKE_C_COMPILER="${CC:-gcc}" -DCMAKE_CXX_COMPILER="${CXX:-g++}")
+case "$PLATFORM" in
+    linux) ;;
+    windows)
+        BUILD_DIR="$BUILD_DIR-win64"
+        COMPILER_ARGS=(-DCMAKE_TOOLCHAIN_FILE="$ROOT/tools/cmake/toolchain-mingw-w64.cmake")
+        command -v x86_64-w64-mingw32-gcc >/dev/null ||
+            { echo "Fehler: x86_64-w64-mingw32-gcc fehlt (Paket mingw64-gcc-c++)" >&2; exit 2; } ;;
+    *) echo "Fehler: --platform muss linux oder windows sein" >&2; exit 2 ;;
 esac
 
 if [ ${#DISC[@]} -eq 0 ] && [ "$LAUNCHER_ONLY" -eq 0 ]; then
@@ -100,8 +124,7 @@ build_game() {
     # scheitert an der mitgelieferten fmt 9.1.0 (consteval). Gleiche Optionen,
     # Compiler wählbar über $CC/$CXX, Standard GCC (docs/NOTES.md, Phase 2).
     cmake -S "$proj" -B "$proj/$BUILD_DIR" -G Ninja \
-        -DCMAKE_BUILD_TYPE="$CMAKE_TYPE" \
-        -DCMAKE_C_COMPILER="${CC:-gcc}" -DCMAKE_CXX_COMPILER="${CXX:-g++}" \
+        -DCMAKE_BUILD_TYPE="$CMAKE_TYPE" "${COMPILER_ARGS[@]}" -DPSX_RUNTIME_IPO="$IPO" \
         -DPSXRECOMP_REQUIRE_GAME_C=ON -DPSX_DEBUG_TOOLS="$DEBUG_TOOLS" \
         -DPSXRECOMP_FORCE_SETUP_HOST=OFF -DPSXRECOMP_ALLOW_NO_BIOS=OFF
     cmake --build "$proj/$BUILD_DIR" --target psx-runtime
@@ -110,8 +133,7 @@ build_game() {
 build_launcher() {
     echo "== launcher: Build ($BUILD_TYPE) nach launcher/$BUILD_DIR"
     cmake -S "$ROOT/launcher" -B "$ROOT/launcher/$BUILD_DIR" -G Ninja \
-        -DCMAKE_BUILD_TYPE="$CMAKE_TYPE" \
-        -DCMAKE_C_COMPILER="${CC:-gcc}" -DCMAKE_CXX_COMPILER="${CXX:-g++}"
+        -DCMAKE_BUILD_TYPE="$CMAKE_TYPE" "${COMPILER_ARGS[@]}"
     cmake --build "$ROOT/launcher/$BUILD_DIR"
 }
 
