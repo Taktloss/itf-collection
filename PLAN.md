@@ -20,8 +20,8 @@
 
 | Phase | Inhalt | Status |
 |-------|--------|--------|
-| 0 | Annahmen gegen psxrecomp-Doku prüfen, Plan anpassen | [x] (wartet auf OK) |
-| 1 | Vorbereitung, Referenzprojekt baut | [ ] |
+| 0 | Annahmen gegen psxrecomp-Doku prüfen, Plan anpassen | [x] |
+| 1 | Vorbereitung, Referenzprojekt baut | [x] (Framework statt Referenzspiel, wartet auf OK) |
 | 2 | Spiel 1 bootet, ein Event spielbar | [ ] |
 | 3 | Alle Overlays von Spiel 1 nativ, AOT | [ ] |
 | 4 | Grafik, Ton, Timing Spiel 1 | [ ] |
@@ -47,7 +47,7 @@
 | # | Titel | Region / Serial | Jahr | Reihenfolge |
 |---|-------|-----------------|------|-------------|
 | 1 | **International Track & Field** (JP: Hyper Olympic in Atlanta) | PAL, **SLES-00333** | 1996 | **zuerst** |
-| 2 | **International Track & Field 2000** (EU: *International Track & Field 2*) | PAL-Serial noch nachsehen (US: SLUS-00987) | 1999 | danach |
+| 2 | **International Track & Field 2000** (EU: *International Track & Field 2*) | PAL, **SLES-02448** (US: SLUS-00987) | 1999 | danach |
 
 Hinweis: „ESPN International Track & Field“ ist die PS2/Dreamcast-Version und **nicht** Teil dieses Projekts.
 

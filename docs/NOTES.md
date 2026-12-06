@@ -38,3 +38,27 @@ Angesehene Spielprojekte: DragonBallGTFinalBoutRecomp (mstan), Wipeout-3-Special
 - `~/dumps/International Track & Field (Europe)/…bin` (286 106 688 Byte) + `.cue`
 - `~/dumps/International Track & Field 2 (Europe)/…bin` (549 450 720 Byte) + `.cue`
 - Hashes und Serial von Teil 2 folgen in Phase 1.
+
+## Phase 1 – Vorbereitung (2026-12-06)
+
+### Umgebung
+- CMake 4.3.0, Ninja 1.13.2, pkg-config 2.5.1, Python 3.14.8, GCC 16.2.1, Clang 22.1.8, SDL3 3.4.18 (System), Vulkan-Header vorhanden. `fetch_toolchain.sh` war nicht nötig.
+- DuckStation als Flatpak (`org.duckstation.DuckStation`) installiert. Eigene BIOS-Dumps liegen dort (u. a. SCPH1001, SCPH-5502 PAL). Multitap ist in DuckStation derzeit **aus** (`MultitapMode = Disabled`).
+
+### Discs
+- Beide Images stimmen mit Redump überein (Details in `games/*/docs/DISC.md`). ITF 2 hat die Serial **SLES-02448**.
+- ITF 2 packt fast alle Daten in einen Container `VX161_E.BIN` (31,6 MB). Overlays liegen dort vermutlich als Offsets, nicht als Dateien → für das AOT-Profil relevant.
+
+### Framework-Build (psxrecomp 1a7366d)
+- Ablauf wie im README: `cmake -S recompiler -B recompiler/build …`, `tools/regen_bios.sh --config bios/OpenBIOS.toml`, `cmake -S runtime -B runtime/build -DPSX_RECOMP_UI=OFF … --target psx-runtime`. Build-Ordner liegen im Submodule und sind dort ignoriert, das Submodule bleibt sauber.
+- Läuft ohne Fehler durch. 59 Warnungen, praktisch alle `-Wdeprecated-declarations` (`fs::u8path`) mit GCC 16.
+- Das Runtime-Target `psx-runtime` erzeugt `runtime/build/PSXRecomp`. Es kennt kein `--help` und startet dann einfach.
+- CLI-Flags laut `main.cpp`: `--bios --disc --game --headless --headless-opengl --hidden-window --debug-port --renderer --replay --replay-fast --replay-verdict --memcard-dir --launcher/--no-launcher --game-mode --window-title --net-*`.
+- `PSXRecomp --headless` bootet OpenBIOS (LLE, echtes Intro, Software-Renderer), läuft 3872 Frames und endet sauber mit `bios phase: end=exit_no_game_entry` (ohne Disc erwartet). Im Fenstermodus lief es 2 Minuten ohne Absturz.
+- `--debug-port 4370` öffnete im BIOS-Only-Build keinen Port. In Phase 2 klären, ob der Debug-Server nur in Spiel- bzw. Debug-Builds aktiv ist.
+
+### Referenzprojekt
+- DragonBallGTFinalBoutRecomp braucht die eigene Disc des Spiels. Die liegt nicht vor. Daher gilt der Fallback aus PLAN.md: Framework + BIOS-Runtime bauen und starten. Das echte Spielprojekt-Gerüst wird erstmals in Phase 2 mit ITF selbst getestet.
+
+### Offen für den Nutzer
+- ITF 1 und 2 in DuckStation mit Multitap und 4 Pads gegentesten (Phase-1-Schritt 2). Dazu in DuckStation „Multitap“ auf Port 1 stellen.
