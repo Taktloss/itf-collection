@@ -210,7 +210,7 @@ International_Track___Field --disc <cue> --renderer opengl|software \
 - Mit `--memcard-dir <leerer Ordner>` sind Läufe desselben Builds wieder bitgleich. Mit frischer Karte ignorierte der Titel aber START-Drücke an den naheliegenden Stellen (drei Ansätze, dann abgebrochen).
 - Für den Rauchtest in Phase 5: entweder eine feste Referenz-Speicherkarte als Testdatei (selbst erzeugt, nicht aus dem Spiel kopiert, nicht committet) oder Eingaben per RAM-Zustand statt fester Frames (Debugserver + Watchpoints).
 
-## Phase 5 – Input (2026-12-06, in Arbeit)
+## Phase 5 – Input (2026-12-06)
 
 ### Wie ITF das Pad liest
 - Die Runtime tastet das Pad einmal pro VBlank ab (`sample_pad_into_sio`), mit `low_latency_input` zusätzlich direkt vor Present. ITF 1 wertet davon nur **jeden 2. Frame** aus (25 Hz). Gemessen mit Eingabeskripten (□/○ im Wechsel), 100 m im Turnier:
@@ -281,3 +281,10 @@ International_Track___Field --disc <cue> --renderer opengl|software \
   3. **recomp-ui füllt leere Spieler auf:** `psx_kb_promote_empty_players` (recomp-ui `consoles/psx/psx_binds.c`) gibt jedem Spieler ganz ohne Tasten beim Laden die Standardbelegung, und beim nächsten Speichern steht sie in der Datei. Nach dem Handtest hatten Spieler 3–5 wieder Z/S/X/A. Lösung im Projekt: Spieler 3–5 bekommen nur L3 = F13 (auf normalen Tastaturen nicht vorhanden). Upstream-Kandidaten: ausdrücklich leere Abschnitte respektieren; recomp-ui behauptet in `common/keybinds.c`, der Host lese die Tastatur nur für Tastatur-Plätze, psxrecomp tut das aber nicht.
 - Die Datei des Nutzers nach dem Handtest liegt als `keybinds.ini.nutzer` im Build-Ordner (P1 Start hatte er selbst auf Linke Strg gelegt).
 - Tastatur-Ghosting: Viele Tastaturen erkennen nicht beliebig viele gleichzeitige Tasten. Bei 2 Spielern, die gleichzeitig hämmern, kann das Drücke kosten. Das hängt an der Hardware und ist von Hand zu prüfen.
+- Zweiter Handtest des Nutzers (P1 Tastatur, P2 8BitDo Ultimate 2): funktioniert. Durchgehend 50 fps, `keybinds.ini` danach unverändert (Spieler 3–5 nicht aufgefüllt).
+
+### Offen nach Phase 5
+- Vergleich des Multitaps mit DuckStation und ein Test mit 4 echten Gamepads (nur 1 Pad vorhanden).
+- Optionaler Mash-Assist aus dem Plan (Taste halten = automatisch hämmern) ist nicht gebaut; die Pulsdehnung deckt das Verlustproblem ab.
+- Upstream-Kandidaten: Komma-Taste in `keybinds.ini` nicht speicherbar; recomp-ui füllt leere Spieler auf; Tastatur wirkt für alle Spieler (psxrecomp) entgegen dem Kommentar in recomp-ui; Pulsdehnung und Capture für 8 Spieler als PR.
+- Die zwei Runtime-Commits im psxrecomp-Submodule (`itf/pad-pulse-stretch`) sind nur lokal; vor Phase 6b in einen Fork pushen oder upstream anbieten.

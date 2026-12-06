@@ -25,8 +25,8 @@
 | 2 | Spiel 1 bootet, ein Event spielbar | [x] (100 m) |
 | 3 | Alle Overlays von Spiel 1 nativ, AOT | [x] (ITF 1 hat keine Overlays) |
 | 4 | Grafik, Ton, Timing Spiel 1 | [x] (Hörprobe offen) |
-| 4b | Spiel 1 als Modul + erster Launcher | [x] (EXE statt Modul, recomp-ui pro Spiel, wartet auf OK) |
-| 5 | Input: Hämmern ohne Verluste, Multitap 4 Spieler (vorhanden, konfigurieren + prüfen) | [ ] |
+| 4b | Spiel 1 als Modul + erster Launcher | [x] (EXE statt Modul, recomp-ui pro Spiel) |
+| 5 | Input: Hämmern ohne Verluste, Multitap 4 Spieler (vorhanden, konfigurieren + prüfen) | [x] (Pulsdehnung als Option, Pads fest digital, DuckStation-Vergleich und 4 echte Pads offen, wartet auf OK) |
 | 6a/6b | Linux + Windows | [ ] |
 | 6c | Android | [ ] |
 | 7 | Spiel 2 | [ ] |
@@ -61,7 +61,7 @@ Warum Spiel 1 zuerst: Es ist älter und kleiner und hat vermutlich weniger Overl
 - Code, der zur Laufzeit von der Disc nachgeladen wird (**Overlays**), wird beim Laden erfasst und nachkompiliert (`overlay_captures.json`). Für feste Builds gibt es **AOT-Sharding** (`docs/AOT_SHARDING.md`).
 - Offiziell unterstützt: **Windows, Linux, macOS**. **Android ist nicht offiziell unterstützt.** Das ist der größte Eigenanteil in diesem Projekt (siehe Phase 6).
 - Renderer: OpenGL 3.3 Core (Standard, Shader `#version 330`), Vulkan (experimentell, nur mit `offer_vulkan`), Software (Referenz). Fenster und Input über SDL3 ≥ 3.4.
-- **Multitap / 4 Spieler** ist vorhanden (SCPH-1070 in `runtime/src/sio.c`, genutzt von Wipeout 3), aber nur aktiv, wenn mit `PSX_MAX_PLAYERS >= 5` gebaut wird. Phase 5 konfiguriert und verifiziert ihn, statt ihn zu schreiben. Eigene Arbeit bleibt der Flankenzähler fürs Hämmern (Pad wird nur einmal pro VBlank gelatcht).
+- **Multitap / 4 Spieler** ist vorhanden (SCPH-1070 in `runtime/src/sio.c`, genutzt von Wipeout 3), aber nur aktiv, wenn mit `PSX_MAX_PLAYERS >= 5` gebaut wird. Phase 5 konfiguriert und verifiziert ihn, statt ihn zu schreiben. Eigene Arbeit bleibt der Flankenzähler fürs Hämmern (Pad wird nur einmal pro VBlank gelatcht). **Ist:** Multitap lief ohne Codeänderung; statt Flankenzähler Pulsdehnung, weil ITF nur jeden 2. Frame liest (Phase 5, `docs/NOTES.md`).
 - **Geprüft in Phase 0** (Details in `docs/NOTES.md`): Generierte Funktionen heißen `func_%08X` ohne Präfix, die Runtime besteht aus globalen `static`s und wird direkt per `add_executable` ins Spiel kompiliert. Ein Shared-Library-Build ist **nicht** vorgesehen und braucht eine Runtime-Änderung.
 - Lizenz psxrecomp: **PolyForm Noncommercial 1.0.0**. Privat und nicht-kommerziell ist das in Ordnung. Nichts davon verkaufen.
 - Niemals einchecken oder veröffentlichen: Disc-Images, BIOS, `generated/*.c`, `overlay_captures.json` (enthält wörtlich Spielcode).
