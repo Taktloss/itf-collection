@@ -1,6 +1,8 @@
 [submodule "psxrecomp"]
 	path = psxrecomp
-	url = https://github.com/RetroPortingToolKit/psxrecomp.git
+	url = https://github.com/Taktloss/itf-psxrecomp.git
+	branch = itf/pad-pulse-stretch
 [submodule "recomp-ui"]
 	path = recomp-ui
-	url = https://github.com/RetroPortingToolKit/recomp-ui.git
+	url = https://github.com/Taktloss/itf-recomp-ui.git
+	branch = itf/android
