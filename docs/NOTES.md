@@ -97,3 +97,43 @@ Angesehene Spielprojekte: DragonBallGTFinalBoutRecomp (mstan), Wipeout-3-Special
 
 ### Overlays (Ausblick Phase 3)
 - Während des ganzen Testlaufs wurde **kein** `overlay_captures.json` geschrieben, `autocompile_status` meldet `gate: disabled`. Log: „tcc tier active but no bundled toolchain … (overlay gaps -> interpreter)“. Ob ITF 1 Code nachlädt und ob der aktuell interpretiert läuft, ist die erste Frage von Phase 3.
+
+## Phase 3 – Overlays von ITF 1 (2026-12-06)
+
+### Ergebnis: ITF 1 hat keine Overlays
+- **Disc:** Außer der Boot-EXE `SLES_003.33` (663 552 Byte, Text `0x80010000–0x800B1800`) liegt kein ausführbarer Code auf der Disc. Alle Dateien sind Daten: `TIM/` (Texturen), `TMD/` (Modelle), `MAT/` (Animationen), `VAB/` + `SEQ/` (Sound), `STR/` (Videos), `BIN/REPLAY*.DAT` (Demo-Daten), `DUMMY/` (Füllung). Die Lücken zwischen den Dateien (Sektoren 348–999, 6488–10000) sind leer, es gibt also keine unbenannten Rohsektor-Daten.
+- **Laufzeit:** Komplettsitzung mit `PSX_OVERLAY_AUTOCOMPILE_OFF=1`, 84 249 Frames: alle 11 Events, Practice, Wettkampf, Optionen, Memory Card speichern, Attract-Mode. Laufbericht `psx_last_run_report.json`:
+  - Spielcode im Interpreter: 0 Adressen (`text` 0, `overlay` 0)
+  - `loader_miss.above_kernel`: alles 0
+  - `unknown_dispatch_tail` 0, `segment_misses` 0
+  - `text_guard`: `native_blocked 0`, `diverged_pages 0` (kein selbstmodifizierender Code)
+  - kein `overlay_captures.json`
+- **Interpretiert** laufen nur zwei Kernel-RAM-Routinen, die OpenBIOS beim Start in den RAM kopiert (`0x27B4`, `0x281C`, aufgerufen aus dem Spiel bei `0x8007D0E8` und aus dem BIOS-ROM). Das ist BIOS-Sache und von psxrecomp so vorgesehen (Regel „install-at-runtime RAM is interpreted“). ≈ 2 Mio. Instruktionen in 84k Frames, vernachlässigbar. Der Interpreter ist reines C, läuft also auch auf Android.
+- **Folge:** Für ITF 1 braucht es **kein** AOT-Profil (`aot/overlays.json`) und keinen Compiler zur Laufzeit, auch nicht auf Android. Der Build aus `tools/build_all.sh` ist schon vollständig.
+
+### Event-Checkliste (nativ, Practice-Modus)
+| Event | angespielt | Beobachtung |
+|---|---|---|
+| 100m Sprint | [x] | Wettkampf + Practice, Hämmern wirkt |
+| Long Jump | [x] | Anlauf, Absprung, Foul |
+| Shot Put | [x] | Kraft, Winkel, Wurf |
+| 100m Free Style | [x] | Startsprung, Fehlstart „RESTART“, Schwimmen |
+| 110m Hurdle | [x] | Start „GO!!“, Lauf |
+| High Jump | [x] | Höhenwahl, Anlauf, Sprung, Foul |
+| Hammer | [x] | Drehung, Wurf, Foul |
+| Triple Jump | [x] | Anlauf, Sprung |
+| Javelin | [x] | Wurf 49,74 m / 51,28 m |
+| Pole Vault | [x] | Höhenwahl, Anlauf, Sprung |
+| Discus | [x] | Wurf, Foul |
+| Optionen | [x] | Tastenbelegung für 4 Spieler, Schwierigkeit, Sound |
+| Memory Card | [x] | Speichern auf Karte 1 (`saves/card1.mcd`, Eintrag `BESLES-00333…`) |
+| Siegerehrung / Gesamtsieg | [ ] | nicht erreicht (dafür müsste man sich in allen Events qualifizieren). Risiko gering, weil sämtlicher Code in der statisch kompilierten EXE liegt. |
+
+### Für Phase 5 aufgefallen
+- Standard-Tasten (Optionen → KEY, pro Spieler 1P–4P einstellbar): RUN1 □, RUN2 ○, JUMP1 ×, JUMP2 △.
+- Das Spiel zeigt **„Using trick?“**, wenn gehämmert wird, bevor das Event es erlaubt (z. B. bei „On your mark“). Bei maschinell gleichmäßigem Hämmern erschien es auch beim Diskus. Vermutlich eine eingebaute Turbo-Controller-Erkennung. Für Flankenzähler und Mash-Assist genau prüfen, was das Spiel als „Trick“ wertet.
+- Practice-Pause-Menü: CONTINUE / EVENT SELECT / EXIT PRACTICE. Speichert sich `memcard_dir = "saves"` relativ zum Projekt (`games/itf1996/saves/`, ignoriert).
+
+### Werkzeug
+- `tools/pad_driver.py tosel`: zurück zur Practice-Event-Auswahl über das Pause-Menü, geprüft per Screenshot (Infobox + dunkler Kopfbereich). Die Erkennung nur über die blaue Box war zu schwach (Hochsprung-Matte).
+- `waitgo` ist unzuverlässig, wenn es vor „SET“ startet (Tempoanzeige flackert bei Druck). Für Phase 5 durch RAM-Abfrage des Rennzustands ersetzen.

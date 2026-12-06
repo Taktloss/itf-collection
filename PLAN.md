@@ -22,8 +22,8 @@
 |-------|--------|--------|
 | 0 | Annahmen gegen psxrecomp-Doku prüfen, Plan anpassen | [x] |
 | 1 | Vorbereitung, Referenzprojekt baut | [x] (Framework statt Referenzspiel) |
-| 2 | Spiel 1 bootet, ein Event spielbar | [x] (100 m, wartet auf OK) |
-| 3 | Alle Overlays von Spiel 1 nativ, AOT | [ ] |
+| 2 | Spiel 1 bootet, ein Event spielbar | [x] (100 m) |
+| 3 | Alle Overlays von Spiel 1 nativ, AOT | [x] (ITF 1 hat keine Overlays, wartet auf OK) |
 | 4 | Grafik, Ton, Timing Spiel 1 | [ ] |
 | 4b | Spiel 1 als Modul + erster Launcher | [ ] |
 | 5 | Input: Hämmern ohne Verluste, Multitap 4 Spieler (vorhanden, konfigurieren + prüfen) | [ ] |
@@ -182,7 +182,9 @@ Hinweis (geprüft in Phase 0): `setup_project.sh` legt das Submodule fest unter 
 **Fertig, wenn:** Titelbild → Menü → ein Event (z. B. 100 m) spielbar ist.
 
 ### Phase 3 – Overlays vollständig erfassen (Spiel 1)
-Jedes Event lädt höchstwahrscheinlich eigenen Code von der Disc. Das ist bei Track & Field der Kern der Arbeit.
+**Ergebnis (2026-12-06):** ITF 1 lädt **keinen** Code nach. Der komplette Spielcode steckt in der Boot-EXE und ist statisch kompiliert, über alle 11 Events läuft kein Spielcode im Interpreter (Details in `docs/NOTES.md`). AOT ist für Spiel 1 nicht nötig. Die Schritte unten gelten damit erst wieder für Spiel 2 (ITF 2 packt seine Daten in den Container `VX161_E.BIN`, dort ist mit Overlays zu rechnen).
+
+Ursprüngliche Annahme: Jedes Event lädt höchstwahrscheinlich eigenen Code von der Disc.
 1. **Alle Events nacheinander durchspielen**, damit jedes Overlay einmal erfasst wird. Dazu alle Menüs, Optionen, Siegerehrung, Rekordtafel, Memory-Card-Dialoge und Demo/Attract-Mode.
 2. Eine Checkliste der Events in `docs/NOTES.md` führen und jedes abhaken, wenn sein Overlay nativ läuft.
 3. Danach **AOT-Sharding** aktivieren: Profil `aot/overlays.json` (nur Hashes/Offsets/Adressen, commitbar) mit `"static_output": "generated/overlays_static.c"`, CMake `GAME_OVERLAY_STATIC_C`. Die Pipeline (`tools/aot_overlay_pipeline.py`) zieht die Bytes bei jedem Build aus der eigenen Disc. Voraussetzung für Android, weil dort zur Laufzeit kein Compiler verfügbar ist (siehe Phase 6).
@@ -231,7 +233,7 @@ Track & Field lebt vom schnellen Tastenhämmern. Das ist die eigentliche Besonde
 
 #### 6c Android (arm64-v8a) – größte Baustelle
 psxrecomp liefert C-Code, der grundsätzlich auch für ARM64 kompiliert. Was zu tun ist:
-1. **Keine Laufzeit-Kompilierung:** Alle Overlays müssen per AOT im Build stecken (Phase 3). Fehlt doch eins, greift der Interpreter. Das muss auf Android einwandfrei funktionieren.
+1. **Keine Laufzeit-Kompilierung:** Alle Overlays müssen per AOT im Build stecken (Phase 3). Fehlt doch eins, greift der Interpreter. Das muss auf Android einwandfrei funktionieren. Spiel 1 braucht das nicht (keine Overlays), nur die BIOS-Kernel-Stubs laufen interpretiert.
 2. **Runtime-Code auf x86-Annahmen prüfen:** Ist-Stand Phase 0: wenig x86, jeweils mit Fallback (`mdec.c` hat schon NEON, macOS arm64 ist offiziell unterstützt). **Echter Blocker:** Fibers per `ucontext` (`runtime/src/psx_fiber.c`), das gibt es in Bionic auf arm64 nicht → eigener AArch64-Kontextwechsel (kleines Assembler-Stück). Startpunkt: externer Branch `exp/android-runtime-douglas` (laut `docs/ecosystem-watch.md`, arm64 SDLActivity + AArch64-Fiber-Switch, nicht gemergt).
 3. **Renderer:** Der OpenGL-Renderer ist 3.3 Core mit 23 eingebetteten GLSL-330-Shadern → Port auf **OpenGL ES 3.2** (Shader-Versionen, fehlende Desktop-Features wie `glPolygonMode`, Texturformate). Alternative: der experimentelle Vulkan-Renderer (GLSL 450). Zuerst prüfen, welcher Weg weniger Arbeit macht. Achtung: HD-Texturen und `.pfx`-Post-Shader gibt es derzeit nur unter OpenGL.
 4. **SDL3** unterstützt Android offiziell. Die Android-Hülle (Gradle, `SDLActivity`, NDK, CMake) kommt aus `android/` (eine APK für beide Spiele, siehe Abschnitt 2).
@@ -247,7 +249,7 @@ Achtung: Android ist realistisch der Teil, der am längsten dauert. Lieber Linux
 ### Phase 7 – Spiel 2 (International Track & Field 2000)
 1. PAL-Serial des eigenen Images ermitteln und in `games/itf2000/docs/DISC.md` eintragen.
 2. Wie Phase 2 scaffolden, direkt unter `games/itf2000/`, gleich als Modul nach `module_api.h`.
-3. Overlays erfassen (Phase 3). Das Spiel hat mehr Events, darunter Gewichtheben, Radfahren und Kanu, also auch mehr Overlays.
+3. Overlays erfassen (Phase 3). Das Spiel hat mehr Events, darunter Gewichtheben, Radfahren und Kanu. Anders als Spiel 1 liegen fast alle Daten im Container `VX161_E.BIN`, dort zuerst nach Code suchen.
 4. Neue Eingabearten prüfen: Manche Events nutzen Timing statt Hämmern, eventuell auch Analog-Sticks (DualShock-Support ist vorhanden).
 5. Vibration (DualShock) auf SDL-Rumble abbilden.
 6. Plattform-Builds wie Phase 6, diesmal mit der fertigen Android-Hülle.
