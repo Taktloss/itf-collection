@@ -23,10 +23,11 @@ saves/
 testdata/
 replays/
 
-# Builds
+# Builds und Pakete (Pakete enthalten Spielcode)
 build/
 build-*/
 out/
+dist/
 *.so
 *.dll
 *.exe
