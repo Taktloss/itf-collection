@@ -340,10 +340,51 @@ International_Track___Field --disc <cue> --renderer opengl|software \
 ### Laufzeit
 - Datenordner pro Spiel: `files/games/<id>/`. Java setzt `PSX_ANDROID_DATA_DIR`, die Runtime verankert dort `game.toml`, BIOS, Einstellungen und Spielstände. Mitgelieferte Dateien kommen aus den APK-Assets (Regeln wie beim AppImage). Die Disc wählt der Spieler auf der Startseite (SAF), sie wird nach `disc/` kopiert, `disc.cfg` zeigt darauf.
 - stdout und stderr der Runtime gehen per Pipe ins logcat (Tag `psxrecomp`).
-- Die Spiel-Activity erzwingt Querformat und Vollbild (SDL würde wegen des skalierbaren Fensters Hochformat zulassen) und startet vorerst immer mit `--renderer software`.
-- Emulator (Pixel 6, Android 17, x86_64, 16-KB-Seiten): Startseite, Spielstart im eigenen Prozess, Konami-Logo und Intro mit Software-Renderer laufen.
+- Die Spiel-Activity erzwingt Querformat und Vollbild (SDL würde wegen des skalierbaren Fensters Hochformat zulassen). Seit dem GLES-Port startet sie mit dem Renderer aus den Einstellungen (Standard OpenGL, 4×).
+- Debug-Builds nehmen per Intent zusätzlich Umgebungsvariablen an (`--esa env K=V`). Bei `--capture-size` bekommt die Surface eine feste Puffergröße, damit die Bilder wie am Desktop 320×240 groß sind.
+- Emulator (Pixel 6, Android 17, x86_64, 16-KB-Seiten): Startseite, Spielstart im eigenen Prozess, Konami-Logo und Intro laufen.
 
 ### Befund: Capture erzwingt OpenGL
 - Sobald Capture-Optionen gesetzt sind (`--input-script`, `--capture-*`), stellt die Runtime den Presenter fest auf OpenGL (`main.cpp`, `psx_capture_requested`), egal welches `--renderer` übergeben wird. Unter Android scheitert das am fehlenden Desktop-GL.
 - Folge auch am Desktop: `smoke-software.sha256` und `smoke-opengl.sha256` sind **identisch**. Der Rauchtest prüft den Software-Renderer bisher nicht, sondern zweimal OpenGL. Die Aussagen „Software bitgleich“ in Phase 6 meinen also den OpenGL-Pfad.
-- `tools/android/device_test.sh` (Capture über adb, Vergleich mit der Desktop-Referenz) ist fertig, braucht aber den GLES-Port.
+- `tools/android/device_test.sh` (Capture über adb, Vergleich mit der Desktop-Referenz) läuft seit dem GLES-Port.
+
+### GLES-3-Port des OpenGL-Renderers
+- Ein Codepfad, zur Laufzeit gewählt: Unter Android immer GLES 3.0+, am Desktop mit `PSX_GL_ES=1`. So lässt sich der GLES-Pfad mit Mesa direkt gegen die Desktop-Referenzen testen.
+- Angepasst in `gpu_gl_renderer.c`:
+  - Shader-Vorspann `#version 300 es` mit Präzisionsangaben.
+  - Readback in den ES-Pflichtformaten, umgepackt für BGRA, RGB und R16UI.
+  - BGRA-Uploads werden auf der CPU getauscht.
+  - sRGB-Schalter, `glMapBuffer`, Zeitstempel-Abfragen und `glClearDepth` haben ES-Ersatz oder sind abgeschaltet.
+- Zwei Erweiterungen sind optional:
+  - **`GL_EXT_blend_func_extended`** (Dual-Source-Blending): ohne sie zeichnet der Renderer texturierte Batches im LLE-Tier, also mehr Pässe mit denselben Pixeln.
+  - **`GL_NV_shader_noperspective_interpolation`**: ohne sie wird perspektivisch interpoliert. Das ist gleich, solange w = 1, also überall außer bei PGXP-Perspektiv-Vertices.
+  - Testschalter: `PSX_GL_NO_DUAL_SOURCE=1`, `PSX_GL_NO_NOPERSPECTIVE=1`.
+- Tests am Desktop (Mesa 26.2, RX 9070 XT, GLES 3.2), race100 und race4, Bilder und Ton:
+  - GLES mit beiden Erweiterungen: **bitgleich** zur OpenGL-Referenz.
+  - GLES ohne beide Erweiterungen: **bitgleich**.
+  - Bei 4× sind beide GLES-Varianten bitgleich zu Desktop-GL 4×.
+  - Der Desktop-Rauchtest ist unverändert.
+- Fund unterwegs: Wurde der zweite Shader-Ausgang ohne Dual-Source zu einer normalen Variablen, entstanden unter Mesa-ES Streifen in halbtransparenten Flächen (25 Bilder). Als echter zweiter Ausgang (`layout(location=1)`, ohne Zeichenpuffer dahinter) ist es bitgleich. Die Ursache ist nicht geklärt.
+- **Emulator (offen):**
+  - Der GL-Übersetzer des Emulators bietet nur GLES 3.1 ohne beide Erweiterungen.
+  - race100 läuft dort komplett durch (53 s). Der Ton ist bitgleich.
+  - 25 Bilder weichen ab, dieselben Bilder wie beim Mesa-Fund oben: Die halbtransparenten Wolken sind grau statt weiß.
+  - Unter Mesa ist derselbe Codepfad bitgleich. Fehler im Übersetzer oder undefiniertes Verhalten bei uns ist offen.
+  - Der Gegencheck mit SwiftShader scheiterte, weil der Emulator abstürzte.
+- **Xiaomi Pad 6 (Adreno 650, Treiber V@0502.0, Android 14):**
+  - Der Treiber meldet `GL_NV_shader_noperspective_interpolation`, lehnt `noperspective` im Shader aber ab („Reserved word“). Folge war der Software-Rückfall. Jetzt prüft ein Testcompile beim Start, ob der Qualifier wirklich geht; sonst gilt die Erweiterung als fehlend.
+  - Damit: GLES mit Dual-Source, ohne noperspective. race100 läuft durch, Ton bitgleich, die Wolken sind weiß (der Emulator-Fehler tritt nicht auf).
+  - 68 von 73 Bildern weichen ab, sichtbar ist nichts: meist ±1–2 von 255 in einzelnen Pixeln, im Ergebnisbild bis ±9 auf der halbtransparenten Fläche, einzelne Kantenpixel bis 126. Laufzeit und Punkte gleich (8,44 s, 1519 Punkte).
+  - **Ursachen der Abweichung (untersucht, race100, 73 Bilder):**
+    - Dual-Source-Blending ist es nicht: Der Lauf mit `PSX_GL_NO_DUAL_SOURCE=1` ist bitgleich zum Lauf mit Dual-Source.
+    - **1. Ausgabefilter.** Das Capture liest das Fenster nach dem Present-Quad. Mit „weicher Skalierung“ (Standard) tastet das Quad die Anzeigefläche mit `GL_LINEAR` ab, und wegen des Halb-Texel-Einzugs (`present_target_quad`) liegt fast jeder Abtastpunkt zwischen zwei Texeln. Die Filtergewichte rechnet jede GPU anders. Das sind die verstreuten ±1–2 im ganzen Bild. Beleg: Mit `[video] antialiasing = false` (`games/itf1996/tests/settings-nearest.toml`, Ausgabe mit `GL_NEAREST`) weichen statt 68 nur noch 38 Bilder ab, außerhalb der Ergebnistafel zusammen 1715 Pixel statt rund 10 000 pro Bild.
+    - **2. Farbwerte genau auf der Rundungsgrenze.** `psx_dither` gibt die Farbe nicht geditherter Primitive (Sprites mit Farbmodulation, Polygone ohne Dither-Bit) ungerundet zurück. Textur × Farbe ist `k*col/16` in 8-Bit-Schritten, also oft genau x,5. Radeon/Mesa rundet das meist ab, Adreno 650 und llvmpipe auf. Ein 8-Bit-Schritt allein ist unsichtbar (1603 Pixel mit ±1). Die Ergebnistafel begrenzt die Farbe aber mit sättigendem Addieren und anschließendem Abziehen; dort wird daraus ein ganzer 5-Bit-Schritt (56 statt 64) auf der ganzen Tafel: 106 021 Pixel in den vier Bildern 6450–6600. Mit dem bilinearen Filter sind das die „±9“. Beleg am Desktop: Neuer Schalter `PSX_GL_QUANTIZE_UNDITHERED` rundet im Shader fest (zunächst Standard aus, inzwischen Standard `=3`, siehe unten). Mit `=2` (x,5 auf) zeigt die Radeon dieselbe Tafel wie das Pad (33 725 Pixel in Bild 6500), mit `=3` (x,5 ab) zeigt llvmpipe die Tafel der Radeon (noch 5 Pixel in den vier Bildern). `=1` schneidet auf 5 Bit ab wie die PS1 (`(texel*col)>>7`); dann wird die Tafel deutlich dunkler (Rot/Grün 0 statt 56) und weicht vom Software-Renderer ab, der mit 5-Bit-Modulation rechnet. Was die echte PS1 zeigt, ist offen (DuckStation-Vergleich der Ergebnistafel steht aus).
+    - **3. Kanten und Dither-Schwellen.** 112 Pixel in 34 Bildern, einzeln oder in kleinen Gruppen, Abweichung 8/16 (ein bis zwei 5-Bit-Stufen in Gouraud-Flächen) oder groß (anderes Primitiv gewinnt den Kantenpixel, bis 224). Rasterisierung und Interpolation der Varyings sind zwischen GPUs nicht bitgenau festgelegt; llvmpipe weicht hier ebenfalls von der Radeon ab. Nicht behebbar, ohne Interpolation und Abdeckung selbst im Shader zu rechnen.
+    - Die Desktop-Referenz ist damit an die Radeon gebunden, nicht GPU-unabhängig. Bitgleichheit Pad ↔ Referenz ist mit den jetzigen Summen nicht erreichbar. Auf 5-Bit-Ebene (Werte >> 3, Ausgabe `GL_NEAREST`) stimmen Radeon und Software-Renderer in allen 73 Bildern überein; das Pad weicht dort nur in der Ergebnistafel und in den Kantenpixeln ab.
+    - Gegenlauf auf dem Pad mit `GL_NEAREST` und `PSX_GL_QUANTIZE_UNDITHERED=3` (Tag `nearest-q3`), verglichen mit der Radeon unter denselben Einstellungen: Die Ergebnistafel (Bilder 6450–6600) ist **identisch**. Übrig bleiben 32 Bilder mit zusammen 1103 Pixeln, davon 991 mit ±1 (fast alle in der oberen Anzeige, y 11–46) und rund 110 Kanten- bzw. Dither-Pixel aus Punkt 3 (bis 224). Die Erklärung ist damit bestätigt.
+    - Entschieden (docs/DECISIONS.md): Abrundung (`=3`) ist Standard, Rauchtest-Referenzen neu (nur Bild 4300 änderte sich). Der Gerätetest vergleicht mit Toleranz gegen eigene Desktop-Referenzbilder ohne weiche Skalierung.
+    - Nebenbei behoben: `tools/smoke_test.sh` brach bei einer Abweichung ohne Meldung ab (`diff` in einer Pipe unter `pipefail`).
+    - Werkzeuge dazu: `tools/capture_test.sh` und `tools/android/device_test.sh` kennen jetzt `--settings <datei>`; `device_test.sh` außerdem `--env K=V`, `--tag` und `--record-ref`.
+  - Xiaomi blockiert `adb install` (INSTALL_FAILED_USER_RESTRICTED). Deshalb hat `tools/android/device_test.sh` jetzt `--no-install`; die APK wird dann am Gerät von Hand installiert.
+  - Im Testlauf zeigt das Pad die 320×240-Fläche (`setFixedSize`) als kleinen schwarzen Block links oben. Das betrifft nur den Testmodus.
