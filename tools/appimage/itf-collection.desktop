@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=ITF Collection
+Comment=International Track & Field (PS1), nativ rekompiliert
+Exec=itf-collection
+Icon=itf-collection
+Categories=Game;SportsGame;
+Terminal=false

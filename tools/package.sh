@@ -9,6 +9,10 @@
 #
 # Aufruf:
 #   tools/package.sh [--platform linux|windows] [--build-type Release|Dev]
+#                    [--appimage]
+#   --appimage   (nur linux) zusätzlich dist/ITF-Collection-x86_64.AppImage.
+#                Braucht appimagetool (PATH, ~/.local/bin oder $APPIMAGETOOL).
+#                Daten landen in ~/.local/share/itf-collection (tools/appimage/AppRun).
 #
 # Ausgabe: dist/<platform>/ITF-Collection/
 #   itf-collection[.exe] + fonts/      Collection-Launcher
@@ -20,11 +24,12 @@ set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 usage() { awk 'NR>1 && /^#/{sub(/^# ?/,"");print;next} NR>1{exit}' "${BASH_SOURCE[0]}"; exit "${1:-0}"; }
 
-PLATFORM=linux BUILD_TYPE=Release
+PLATFORM=linux BUILD_TYPE=Release APPIMAGE_OUT=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --platform) PLATFORM=$2; shift 2 ;;
         --build-type) BUILD_TYPE=$2; shift 2 ;;
+        --appimage) APPIMAGE_OUT=1; shift ;;
         -h|--help) usage 0 ;;
         *) echo "Unbekannte Option: $1" >&2; usage 2 ;;
     esac
@@ -38,6 +43,12 @@ case "$PLATFORM" in
     windows) DIR="build-$SUFFIX-win64"; EXE_EXT=".exe" ;;
     *) echo "Fehler: --platform muss linux oder windows sein" >&2; exit 2 ;;
 esac
+if [ "$APPIMAGE_OUT" -eq 1 ]; then
+    [ "$PLATFORM" = linux ] || { echo "Fehler: --appimage nur mit --platform linux" >&2; exit 2; }
+    TOOL=${APPIMAGETOOL:-$(command -v appimagetool appimagetool-x86_64.AppImage 2>/dev/null | head -1 || true)}
+    [ -n "$TOOL" ] || TOOL="$HOME/.local/bin/appimagetool-x86_64.AppImage"
+    [ -x "$TOOL" ] || { echo "Fehler: appimagetool nicht gefunden (APPIMAGETOOL setzen)" >&2; exit 2; }
+fi
 
 # Windows: benötigte DLLs aus der MinGW-Sysroot einsammeln (rekursiv über die
 # Importtabelle). Was dort nicht liegt, gehört zu Windows selbst.
@@ -113,3 +124,25 @@ Dieser Ordner enthält aus der eigenen Disc erzeugten Spielcode und ist
 nur für den privaten Gebrauch. Nicht weitergeben oder hochladen.
 TXT
 echo "== Paket: ${OUT#$ROOT/} ($(du -sh "$OUT" | cut -f1))"
+
+# AppImage: der fertige Ordner unverändert unter usr/lib/itf-collection,
+# dazu SDL3 (neu genug, fehlt auf vielen Distributionen). Die übrigen
+# Bibliotheken (GL, freetype, harfbuzz, zlib, libcrypto) kommen vom System.
+if [ "$APPIMAGE_OUT" -eq 1 ]; then
+    APPDIR="$ROOT/dist/.AppDir"
+    IMG="$ROOT/dist/ITF-Collection-x86_64.AppImage"
+    rm -rf "$APPDIR" "$IMG"
+    mkdir -p "$APPDIR/usr/lib"
+    cp -a "$OUT" "$APPDIR/usr/lib/itf-collection"
+    sdl=$(ldd "$OUT/itf-collection" | awk '/libSDL3\.so/{print $3}')
+    [ -n "$sdl" ] || { echo "Fehler: libSDL3 nicht gefunden" >&2; exit 1; }
+    cp -L "$sdl" "$APPDIR/usr/lib/"
+    install -m 0755 "$ROOT/tools/appimage/AppRun" "$APPDIR/AppRun"
+    install -m 0644 "$ROOT/tools/appimage/itf-collection.desktop" "$APPDIR/"
+    # Vorläufiges Icon aus dem Framework, bis es ein eigenes gibt.
+    install -m 0644 "$ROOT/games/itf1996/assets/psxrecomp.png" "$APPDIR/itf-collection.png"
+    ln -s itf-collection.png "$APPDIR/.DirIcon"
+    ARCH=x86_64 "$TOOL" --appimage-extract-and-run "$APPDIR" "$IMG" >/dev/null
+    rm -rf "$APPDIR"
+    echo "== AppImage: ${IMG#$ROOT/} ($(du -sh "$IMG" | cut -f1))"
+fi

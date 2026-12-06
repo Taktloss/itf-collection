@@ -1,0 +1,81 @@
+#!/bin/sh
+# AppRun – Einstieg des AppImages der ITF Collection (gebaut von
+# tools/package.sh --appimage, Muster: psxrecomp tools/new_project_layout/
+# templates/AppRun.in).
+#
+# Die Runtime legt Einstellungen, Spielstände und Caches neben die EXE, so wie
+# sie über argv[0] aufgerufen wurde (Symlinks werden nicht aufgelöst). Im
+# AppImage ist das ein schreibgeschützter Mount. Deshalb bekommt jedes Spiel
+# einen beschreibbaren Ordner unter
+#   ${ITF_COLLECTION_DATA_DIR:-${XDG_DATA_HOME:-~/.local/share}/itf-collection}/games/<id>/
+# mit Kopien der mitgelieferten Dateien und einem Symlink auf die EXE im Mount.
+# Der Launcher sucht die Spiele dort (--games-dir).
+set -eu
+
+if [ -z "${APPDIR:-}" ]; then
+    echo "itf-collection: APPDIR fehlt, bitte über das AppImage starten." >&2
+    exit 1
+fi
+
+if [ -n "${ITF_COLLECTION_DATA_DIR:-}" ]; then
+    data_dir=$ITF_COLLECTION_DATA_DIR
+elif [ -n "${XDG_DATA_HOME:-}" ]; then
+    data_dir=$XDG_DATA_HOME/itf-collection
+elif [ -n "${HOME:-}" ]; then
+    data_dir=$HOME/.local/share/itf-collection
+else
+    echo "itf-collection: HOME fehlt, ITF_COLLECTION_DATA_DIR setzen." >&2
+    exit 1
+fi
+case $data_dir in /*) ;; *) data_dir=$PWD/$data_dir ;; esac
+
+payload=$APPDIR/usr/lib/itf-collection
+[ -x "$payload/itf-collection" ] || { echo "itf-collection: AppImage unvollständig." >&2; exit 1; }
+
+for game in "$payload"/games/*/; do
+    [ -d "$game" ] || continue
+    id=$(basename "$game")
+    dst=$data_dir/games/$id
+    mkdir -p "$dst"
+    # Gehört dem Paket: bei jedem Start erneuert, damit ein neues AppImage
+    # sie reparieren oder ergänzen kann.
+    for tree in assets bios; do
+        if [ -d "$game/$tree" ]; then
+            mkdir -p "$dst/$tree"
+            cp -a "$game/$tree/." "$dst/$tree/"
+            chmod -R u+rwX "$dst/$tree"
+        fi
+    done
+    # Nur mods/bundled gehört dem Paket und wird ersetzt; eigene Mods und die
+    # Auswahl (state.toml) bleiben, -n überschreibt nichts Vorhandenes.
+    rm -rf "$dst/mods/bundled"
+    if [ -d "$game/mods" ]; then
+        mkdir -p "$dst/mods"
+        cp -a -n "$game/mods/." "$dst/mods/" 2>/dev/null || true
+        chmod -R u+rwX "$dst/mods"
+    fi
+    for file in game.toml game_options.toml; do
+        if [ -f "$game/$file" ]; then
+            cp -f "$game/$file" "$dst/$file"
+            chmod u+rw "$dst/$file"
+        fi
+    done
+    # Die Tastaturbelegung gehört nach dem ersten Start dem Spieler.
+    if [ ! -f "$dst/keybinds.ini" ] && [ -f "$game/keybinds.ini" ]; then
+        cp "$game/keybinds.ini" "$dst/keybinds.ini"
+        chmod u+rw "$dst/keybinds.ini"
+    fi
+    # Die EXE selbst bleibt im Mount; der Symlink verankert die Runtime hier.
+    for exe in "$game"International_Track*; do
+        [ -f "$exe" ] && [ -x "$exe" ] && ln -sfn "$exe" "$dst/$(basename "$exe")"
+    done
+done
+
+# Mit gesetztem APPIMAGE würde die Runtime ihre Daten neben die .AppImage
+# legen statt in den Datenordner.
+export RECOMP_APPIMAGE_PATH=${APPIMAGE:-}
+unset APPIMAGE
+export LD_LIBRARY_PATH="$APPDIR/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+cd "$data_dir"
+exec "$payload/itf-collection" --games-dir "$data_dir/games" "$@"

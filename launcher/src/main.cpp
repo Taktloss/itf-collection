@@ -4,8 +4,11 @@
 // nach dessen Ende wieder das Menü ("Zurück zum Menü" = Spiel beenden).
 // Disc-Wahl und Einstellungen übernimmt recomp-ui im jeweiligen Spiel.
 //
-// Aufruf: itf-collection [--games-root <ordner>] [--hidden] [--shot <png>]
+// Aufruf: itf-collection [--games-dir <ordner>] [--games-root <ordner>]
+//                        [--hidden] [--shot <png>]
 //                        [--autostart <id>] [--quit-after-game]
+//   --games-dir    Ordner mit <id>/<exe>, wird zuerst durchsucht (AppImage:
+//                  beschreibbarer Datenordner, siehe tools/appimage/AppRun)
 //   --games-root   Ordner mit <id>/build-release|build-dev/<exe>
 //                  (Standard: <exe-ordner>/../../games, also der Repo-Baum)
 //   --hidden       Fenster versteckt (automatische Tests)
@@ -39,6 +42,7 @@ struct GameEntry {
 };
 
 struct Options {
+    std::string games_dir;
     std::string games_root;
     std::string shot_path;
     std::string autostart;
@@ -60,17 +64,17 @@ std::string exe_suffix() {
 #endif
 }
 
-// Sucht die EXE eines Spiels. Reihenfolge: Paket-Layout neben dem Launcher
-// (<launcher>/games/<id>/), dann Repo-Builds (Release vor Dev).
+// Sucht die EXE eines Spiels. Reihenfolge: --games-dir, Paket-Layout neben
+// dem Launcher (<launcher>/games/<id>/), dann Repo-Builds (Release vor Dev).
 GameEntry find_game(const CollectionGame& g, const std::string& base_dir,
-                    const std::string& games_root) {
+                    const std::string& games_dir, const std::string& games_root) {
     GameEntry e{&g, "", ""};
     const std::string exe = std::string(g.exe_name) + exe_suffix();
-    const std::vector<std::string> dirs = {
-        base_dir + "games/" + g.id + "/",
-        games_root + "/" + g.id + "/build-release/",
-        games_root + "/" + g.id + "/build-dev/",
-    };
+    std::vector<std::string> dirs;
+    if (!games_dir.empty()) dirs.push_back(games_dir + "/" + g.id + "/");
+    dirs.push_back(base_dir + "games/" + g.id + "/");
+    dirs.push_back(games_root + "/" + g.id + "/build-release/");
+    dirs.push_back(games_root + "/" + g.id + "/build-dev/");
     for (const auto& d : dirs) {
         if (file_exists(d + exe)) {
             e.exe_dir = d;
@@ -140,7 +144,8 @@ Options parse_args(int argc, char** argv) {
             for (i++; i < argc; i++) o.game_args.push_back(argv[i]);
             break;
         }
-        if (a == "--games-root") next(o.games_root);
+        if (a == "--games-dir") next(o.games_dir);
+        else if (a == "--games-root") next(o.games_root);
         else if (a == "--shot") next(o.shot_path);
         else if (a == "--autostart") next(o.autostart);
         else if (a == "--hidden") o.hidden = true;
@@ -181,7 +186,7 @@ int main(int argc, char** argv) {
 
     std::vector<GameEntry> games;
     for (int i = 0; i < kGameCount; i++) {
-        games.push_back(find_game(kGames[i], base_dir, opt.games_root));
+        games.push_back(find_game(kGames[i], base_dir, opt.games_dir, opt.games_root));
         SDL_Log("itf-collection: %s %s", kGames[i].id,
                 games.back().exe_path.empty() ? "nicht gebaut"
                                               : games.back().exe_path.c_str());
