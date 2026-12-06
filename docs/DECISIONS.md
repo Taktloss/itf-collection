@@ -46,3 +46,18 @@ Am 2026-12-06 vom Nutzer so gewählt (Phase 5).
 - **AppImage-Aufbau:** Der fertige Ordner liegt unverändert im Image (`usr/lib/itf-collection`), dazu `libSDL3`. `tools/appimage/AppRun` legt pro Spiel einen beschreibbaren Ordner `~/.local/share/itf-collection/games/<id>/` an (abweichend: `ITF_COLLECTION_DATA_DIR`, `XDG_DATA_HOME`), kopiert die mitgelieferten Dateien hinein und setzt einen Symlink auf die EXE im Mount. Der Launcher sucht dort per `--games-dir`. Muster aus psxrecomp `tools/new_project_layout/templates/AppRun.in`.
 - **Grund:** Die Runtime verankert ihre Dateien am Aufrufpfad (`argv[0]`, Symlinks werden nicht aufgelöst). Ohne Runtime-Änderung landen Einstellungen und Spielstände so im Datenordner statt im schreibgeschützten Mount.
 - **Verworfen:** linuxdeploy und das Upstream-Skript `package_appimage.sh` (lädt Werkzeuge aus dem Netz, ist auf ein Spiel pro Image ausgelegt). Gebaut wird mit dem lokal vorhandenen `appimagetool`.
+
+### 2026-12-06 · Android: eine APK, ein Prozess pro Spiel
+- **Entscheidung:** Eine APK für die Collection. Eine kleine Java-Startseite listet die Spiele, jedes Spiel ist eine eigene SDL-Activity in einem eigenen Prozess (`android:process`) und lädt seine eigene Bibliothek (`lib<spiel>.so`). Spiele ohne Disc sind ausgegraut. Zunächst nur ITF 1.
+- **Grund:** Entspricht den getrennten EXEs am Desktop: Die Runtime hält globalen Zustand für genau ein Spiel pro Prozess, und beide Spiele hätten kollidierende Symbole (`func_8001xxxx`). Jedes Spiel funktioniert allein.
+- **Verworfen:** eine APK nur für ITF 1 ohne Startseite (die Hülle käme dann erst in Phase 7b).
+
+### 2026-12-06 · Android: erst Software-Renderer, dann GLES-Port
+- **Entscheidung:** Erster Android-Meilenstein mit dem Software-Renderer (Ausgabe über `SDL_Renderer`, 1×, originalgetreu). Danach wird der OpenGL-Renderer per `#ifdef` auf GLES 3 umgestellt, als Runtime-Änderung, der Desktop bleibt unverändert.
+- **Grund:** Der Software-Renderer läuft ohne Port. Der GL-Renderer ist Desktop-GL 3.3 (23 Shader in GLSL 330, `GL_BGRA`, `glMapBuffer`, `glGetTexImage`) und läuft so nicht unter GLES.
+- **Verworfen:** Vulkan als zweiter Schritt (upstream experimentell, HD-Texturen und Post-Shader nur unter OpenGL); nur Software (kein 2×/4× und keine Phase-8-Verbesserungen auf Android).
+
+### 2026-12-06 · Android: APK ohne Gradle
+- **Entscheidung:** `tools/android/build_apk.sh` baut das APK direkt mit den SDK-Werkzeugen: javac (`--release 17`), d8, aapt2, zipalign `-P 16` und apksigner. `tools/build_all.sh --platform android` ruft es auf. Signiert wird ohne Vorgabe mit dem Debug-Schlüssel, sonst mit `ITF_ANDROID_KEYSTORE` und `ITF_ANDROID_KEY_ALIAS`.
+- **Grund:** Offline fehlten im Gradle-Cache Teile des Android-Gradle-Plugins (AGP 8.13.1 ohne Kotlin 2.2.0, AGP 8.11.1 nur mit POMs). Ohne Netz baut Gradle nicht. Das Projekt hat außer dem Manifest keine Ressourcen, die vier Werkzeuge reichen.
+- **Verworfen:** Gradle mit Download der Plugins (Netzzugriff bei jedem frischen Build, langsamer, mehr bewegliche Teile).

@@ -321,3 +321,29 @@ International_Track___Field --disc <cue> --renderer opengl|software \
 - Test auf echtem Windows durch den Nutzer, AppImage einmal von Hand über den Dateimanager starten.
 - Variante B aus dem Plan (MSVC/GitHub Actions) nicht gebaut; der MinGW-Cross-Build reicht. Für CI müssten die lokalen Runtime-Commits (`itf/pad-pulse-stretch`) erst in einen Fork oder upstream.
 - Eigenes Icon für Launcher und AppImage.
+
+## Phase 6c – Android (2026-12-06, in Arbeit)
+
+### Abweichungen vom Plan
+- **minSdk 29 statt 24:** `dma.c` der Runtime nutzt `timespec_get`, das Bionic erst ab API 29 hat. Android 10 ist ohnehin die Untergrenze für brauchbare Leistung.
+- **Kein Gradle:** siehe `docs/DECISIONS.md`.
+- **Bionic hat kein `swapcontext`.** Die Runtime nutzt Fibers für den Hauptthread. Neu ist ein Assembler-Backend in `runtime/src/psx_fiber.c` (AArch64 und x86-64 SysV), aktiv unter Android oder mit `PSX_FIBER_ASM`. Test `runtime/tests/test_psx_fiber.c` (Ping-Pong, Rekursion Tiefe 200, FP-Register, 100000 Wechsel): grün am Host mit ucontext und asm, Android arm64 unter qemu, Android x86_64, jeweils -O0 und -O2.
+
+### Build
+- NDK 28.2.13676358 und build-tools 36.1.0 unter `~/Android/Sdk`, JDK `temurin-17` (`JAVA_HOME`; `java-21-openjdk` ist hier unvollständig).
+- `tools/build_all.sh --platform android [--android-abi arm64-v8a,x86_64]`. Build-Ordner `build-<typ>-android-<abi>`. Die Spielbibliothek ist eine Shared Library (`runtime.cmake`: unter Android `add_library SHARED`, dazu `android` und `log`), stripped rund 29 MB pro ABI, 16-KB-ausgerichtet.
+- SDL3 3.4.10 wird statisch gelinkt, Quelle aus `~/.cache/itf-collection/src/SDL3-3.4.10` (Tarball geprüft, `PSX_SDL3_SOURCE_DIR`).
+- **Achtung:** Beim ersten Konfigurieren hat CMake libwebp (feste Version wie unter Linux) selbst von GitHub geladen. Für reproduzierbare Builds sollte auch das aus einem lokalen Cache kommen.
+- Runtime-Anpassungen für GLES-Link: `glClearDepth` → `glClearDepthf`, `glGetTexImage` im Stereo-Dump durch FBO-Readback ersetzt. recomp-ui: GLESv3/EGL statt OpenGL, SDL3-Name für den internen Speicherpfad.
+- `ITF_ANDROID_DEBUGGABLE=1` baut ein debuggable APK: `adb run-as` und Startparameter per Intent (`--es autostart itf1996 --esa args a,b`).
+
+### Laufzeit
+- Datenordner pro Spiel: `files/games/<id>/`. Java setzt `PSX_ANDROID_DATA_DIR`, die Runtime verankert dort `game.toml`, BIOS, Einstellungen und Spielstände. Mitgelieferte Dateien kommen aus den APK-Assets (Regeln wie beim AppImage). Die Disc wählt der Spieler auf der Startseite (SAF), sie wird nach `disc/` kopiert, `disc.cfg` zeigt darauf.
+- stdout und stderr der Runtime gehen per Pipe ins logcat (Tag `psxrecomp`).
+- Die Spiel-Activity erzwingt Querformat und Vollbild (SDL würde wegen des skalierbaren Fensters Hochformat zulassen) und startet vorerst immer mit `--renderer software`.
+- Emulator (Pixel 6, Android 17, x86_64, 16-KB-Seiten): Startseite, Spielstart im eigenen Prozess, Konami-Logo und Intro mit Software-Renderer laufen.
+
+### Befund: Capture erzwingt OpenGL
+- Sobald Capture-Optionen gesetzt sind (`--input-script`, `--capture-*`), stellt die Runtime den Presenter fest auf OpenGL (`main.cpp`, `psx_capture_requested`), egal welches `--renderer` übergeben wird. Unter Android scheitert das am fehlenden Desktop-GL.
+- Folge auch am Desktop: `smoke-software.sha256` und `smoke-opengl.sha256` sind **identisch**. Der Rauchtest prüft den Software-Renderer bisher nicht, sondern zweimal OpenGL. Die Aussagen „Software bitgleich“ in Phase 6 meinen also den OpenGL-Pfad.
+- `tools/android/device_test.sh` (Capture über adb, Vergleich mit der Desktop-Referenz) ist fertig, braucht aber den GLES-Port.
