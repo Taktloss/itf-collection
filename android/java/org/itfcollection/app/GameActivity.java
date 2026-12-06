@@ -1,12 +1,14 @@
 package org.itfcollection.app;
 
 import android.content.pm.ActivityInfo;
+import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.os.Bundle;
 import android.system.Os;
 import android.util.Log;
 
 import org.libsdl.app.SDLActivity;
+import org.libsdl.app.SDLSurface;
 
 import java.io.File;
 
@@ -30,6 +32,17 @@ public abstract class GameActivity extends SDLActivity {
             // Anker der Runtime für game.toml, BIOS, Einstellungen und
             // Spielstände (runtime/src/main.cpp, exe_dir_from_argv).
             Os.setenv("PSX_ANDROID_DATA_DIR", dir.getAbsolutePath(), true);
+            // Nur Debug: Umgebungsvariablen für Tests (Extra "env", "K=V"),
+            // z. B. PSX_INTERNAL_RESOLUTION=1x wie tools/capture_test.sh.
+            boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+            String[] env = debuggable ? getIntent().getStringArrayExtra("env") : null;
+            if (env != null) {
+                for (String kv : env) {
+                    int eq = kv.indexOf('=');
+                    if (eq > 0) Os.setenv(kv.substring(0, eq), kv.substring(eq + 1), true);
+                }
+                Log.i(TAG, "Testumgebung: " + String.join(" ", env));
+            }
         } catch (Exception e) {
             Log.e(TAG, "Spieldaten für " + g.id + " nicht vorbereitet", e);
         }
@@ -43,17 +56,32 @@ public abstract class GameActivity extends SDLActivity {
     @Override
     protected String[] getArguments() {
         boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-        String[] extra = debuggable ? getIntent().getStringArrayExtra("args") : null;
-        if (extra == null) extra = new String[0];
-        // Der OpenGL-Renderer der Runtime braucht Desktop-GL 3.3 Core; bis
-        // zum GLES-Port (docs/DECISIONS.md) startet Android mit Software.
-        // Spätere Parameter überschreiben frühere.
-        String[] args = new String[extra.length + 2];
-        args[0] = "--renderer";
-        args[1] = "software";
-        System.arraycopy(extra, 0, args, 2, extra.length);
-        Log.i(TAG, "Startparameter: " + String.join(" ", args));
+        String[] args = debuggable ? getIntent().getStringArrayExtra("args") : null;
+        if (args == null) args = new String[0];
+        if (args.length > 0) Log.i(TAG, "Startparameter: " + String.join(" ", args));
         return args;
+    }
+
+    /**
+     * Capture-Tests (nur Debug): Bilder sollen in der Größe von
+     * --capture-size entstehen wie am Desktop, nicht in Bildschirmgröße.
+     * Eine feste Puffergröße der Surface lässt den Compositor skalieren;
+     * SDL meldet dann diese Größe als Fenstergröße.
+     */
+    @Override
+    protected SDLSurface createSDLSurface(Context context) {
+        SDLSurface surface = super.createSDLSurface(context);
+        String[] args = getArguments();
+        for (int i = 0; i + 1 < args.length; i++) {
+            if (!"--capture-size".equals(args[i])) continue;
+            String[] wh = args[i + 1].split("x");
+            try {
+                surface.getHolder().setFixedSize(Integer.parseInt(wh[0]), Integer.parseInt(wh[1]));
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Ungültige --capture-size: " + args[i + 1]);
+            }
+        }
+        return surface;
     }
 
     /**

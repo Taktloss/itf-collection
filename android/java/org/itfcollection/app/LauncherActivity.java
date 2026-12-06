@@ -88,6 +88,8 @@ public class LauncherActivity extends Activity {
                 Intent i = new Intent(this, g.activity);
                 String[] args = intent.getStringArrayExtra("args");
                 if (args != null) i.putExtra("args", args);
+                String[] env = intent.getStringArrayExtra("env");
+                if (env != null) i.putExtra("env", env);
                 startActivity(i);
             }
         }
