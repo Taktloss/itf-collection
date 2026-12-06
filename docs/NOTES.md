@@ -257,3 +257,12 @@ International_Track___Field --disc <cue> --renderer opengl|software \
   „Echtes Hämmern“ = die `mash_meter`-Aufnahme des Nutzers, im 50-Hz-Raster als Eingabeskript nachgespielt.
 - Grenze: Bei unmenschlich schnellem Wechsel (□ und ○ je 1 Frame ohne Pause) überlappen die gedehnten Pulse. Das Spiel sieht dann beide Tasten gleichzeitig und wertet das nicht als Wechsel. Das Ergebnis bleibt gleich wie ohne Option, schlechter wird es nicht.
 - Nicht geprüft: Disziplinen mit Halten (Weitsprung-Winkel u. a.) im Spiel. Halten ist laut Unit-Test unverändert, nur ein erneuter Druck derselben Taste kurz nach dem Loslassen kommt bis zu N Frames später.
+
+### Multitap mit 4 Spielern
+- Konfiguration war schon vollständig: `game.toml` `players = 5` (Build mit `PSX_MAX_PLAYERS = 5`), `settings.toml` `[controller] multitap = true`. Die Runtime schaltet den Multitap (SCPH-1070, Port 1, Plätze A–D = Spieler 1–4) ein, sobald das Spiel läuft. Auf den Multitap-Plätzen sind die Pads digital, solange `multitap_analog` aus ist.
+- Abweichung vom Plan: `multitap_port` muss nicht gesetzt werden (Standard ist Port 1).
+- Capture-Skripte konnten bisher nur P1 und P2 steuern. Runtime-Erweiterung: `N:` mit N = 1–8 (`psx_capture_input_player`), Plätze ab 3 werden direkt gesetzt, mit Pulsdehnung wie die übrigen. Ungültige Spielernummern brechen jetzt mit Fehler ab statt still auf P1 zu fallen.
+- ITF 1: Weitere Spieler treten im PLAYER SELECT mit **START** am eigenen Pad bei (× reicht nicht), Name per START übernehmen, Land per ×.
+- Test `games/itf1996/tests/race4.txt`: 4 Spieler, 100 m, P1/P2/P3 hämmern im 2er/3er/4er-Takt, P4 gar nicht. Ergebnis 6,72 / 8,44 / 10,29 / 19,30 s, genau wie die Einzelmessungen. Jedes Pad steuert also seinen eigenen Läufer. Mit Pulsdehnung 2 und 1-Frame-Tippern auf P4: P4 6,72 s, die anderen unverändert.
+- `race4` ist jetzt zweites Szenario im Rauchtest (bis Frame 7100, inkl. Ergebnistafel). `race100` ist zwischen altem und neuem Runtime-Stand bitgleich.
+- Nicht geprüft: Vergleich mit DuckStation und echte 4 Gamepads. Das folgt mit der Controller-Zuordnung von Hand.
