@@ -32,6 +32,8 @@ public abstract class GameActivity extends SDLActivity {
             // Anker der Runtime für game.toml, BIOS, Einstellungen und
             // Spielstände (runtime/src/main.cpp, exe_dir_from_argv).
             Os.setenv("PSX_ANDROID_DATA_DIR", dir.getAbsolutePath(), true);
+            // Touch-Layout aus dem Editor der Startseite (shared/input/touch).
+            Os.setenv("ITF_TOUCH_LAYOUT", TouchLayout.file(this).getAbsolutePath(), true);
             // Nur Debug: Umgebungsvariablen für Tests (Extra "env", "K=V"),
             // z. B. PSX_INTERNAL_RESOLUTION=1x wie tools/capture_test.sh.
             boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;

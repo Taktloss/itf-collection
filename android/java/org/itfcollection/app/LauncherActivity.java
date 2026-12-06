@@ -152,6 +152,16 @@ public class LauncherActivity extends Activity {
 
             if (firstFocus == null && built) firstFocus = disc != null ? play : pick;
         }
+        // Touch-Steuerung (gilt für alle Spiele).
+        LinearLayout touchRow = new LinearLayout(this);
+        touchRow.setOrientation(LinearLayout.HORIZONTAL);
+        touchRow.setPadding(0, dp(4), 0, 0);
+        Button touch = button("Touch-Steuerung anpassen…", !busy);
+        touch.setOnClickListener(v -> startActivity(new Intent(this, TouchEditorActivity.class)));
+        ((LinearLayout.LayoutParams) touch.getLayoutParams()).rightMargin = 0;
+        touchRow.addView(touch);
+        list.addView(touchRow);
+
         if (firstFocus != null) firstFocus.requestFocus();
     }
 

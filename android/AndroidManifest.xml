@@ -36,6 +36,13 @@
         </activity>
 
         <activity
+            android:name=".TouchEditorActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation" />
+
+        <activity
             android:name=".Itf1996Activity"
             android:process=":itf1996"
             android:exported="false"
