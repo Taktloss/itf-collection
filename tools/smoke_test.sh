@@ -14,7 +14,8 @@
 #   --build <typ>      release (Standard) | dev | debug
 #   -h, --help         diese Hilfe
 #
-# Ablauf je Spiel: tools/capture_test.sh mit games/<spiel>/tests/race100.txt,
+# Ablauf je Spiel und Testskript (games/<spiel>/tests/race100.txt, dazu
+# race4.txt mit 4 Spielern am Multitap, falls vorhanden): tools/capture_test.sh,
 # Software- und OpenGL-Renderer, Bilder alle 50 Frames + WAV. Verglichen
 # werden SHA-256-Summen. Spiele ohne Disc werden übersprungen.
 # Exit-Codes: 0 bestanden, 1 Abweichung oder LaufFehler, 2 Aufruffehler.
@@ -43,30 +44,37 @@ rc=0
 for game in itf1996 itf2000; do
     disc=${DISC[$game]:-}
     if [ -z "$disc" ]; then echo "== $game: keine Disc – übersprungen"; continue; fi
-    script="$ROOT/games/$game/tests/race100.txt"
-    [ -f "$script" ] || { echo "== $game: kein Testskript – übersprungen"; continue; }
+    [ -f "$ROOT/games/$game/tests/race100.txt" ] || { echo "== $game: kein Testskript – übersprungen"; continue; }
     ref_dir="$ROOT/testdata/$game"
     mkdir -p "$ref_dir"
+    for test in race100 race4; do
+    script="$ROOT/games/$game/tests/$test.txt"
+    [ -f "$script" ] || continue
+    # race100 behält den alten Referenznamen smoke-<renderer>.sha256.
+    tag=$([ "$test" = race100 ] && echo smoke || echo "smoke-$test")
+    # race4 läuft bis zur Ergebnistafel (Zeiten aller vier Spieler).
+    to=$([ "$test" = race4 ] && echo 7100 || echo 6600)
     for renderer in software opengl; do
-        out="$WORK/$game-$renderer"
-        echo "== $game/$renderer: Lauf"
+        out="$WORK/$game-$test-$renderer"
+        echo "== $game/$test/$renderer: Lauf"
         "$ROOT/tools/capture_test.sh" "$game" "$disc" "$script" "$out" \
             --build "$ROOT/games/$game/build-$BUILD" --renderer "$renderer" \
-            --from 3000 --to 6600 --every 50 --wav >/dev/null || { rc=1; continue; }
-        sums="$WORK/$game-$renderer.sha256"
+            --from 3000 --to "$to" --every 50 --wav >/dev/null || { rc=1; continue; }
+        sums="$WORK/$game-$test-$renderer.sha256"
         ( cd "$out" && sha256sum frame_*.png audio.wav ) > "$sums"
-        ref="$ref_dir/smoke-$renderer.sha256"
+        ref="$ref_dir/$tag-$renderer.sha256"
         if [ "$RECORD" -eq 1 ]; then
-            cp "$sums" "$ref"; echo "== $game/$renderer: Referenz aufgenommen ($(wc -l < "$sums") Dateien)"
+            cp "$sums" "$ref"; echo "== $game/$test/$renderer: Referenz aufgenommen ($(wc -l < "$sums") Dateien)"
         elif [ ! -f "$ref" ]; then
-            echo "== $game/$renderer: keine Referenz – erst mit --record aufnehmen" >&2; rc=1
+            echo "== $game/$test/$renderer: keine Referenz – erst mit --record aufnehmen" >&2; rc=1
         elif diff -q "$ref" "$sums" >/dev/null; then
-            echo "== $game/$renderer: OK ($(wc -l < "$sums") Dateien gleich)"
+            echo "== $game/$test/$renderer: OK ($(wc -l < "$sums") Dateien gleich)"
         else
             n=$(diff "$ref" "$sums" | grep -c '^>' || true)
             first=$(diff "$ref" "$sums" | grep '^>' | head -1 | awk '{print $3}')
-            echo "== $game/$renderer: ABWEICHUNG in $n Dateien, zuerst $first" >&2; rc=1
+            echo "== $game/$test/$renderer: ABWEICHUNG in $n Dateien, zuerst $first" >&2; rc=1
         fi
+    done
     done
 done
 [ "$rc" -eq 0 ] && echo "== Rauchtest bestanden" || echo "== Rauchtest FEHLGESCHLAGEN" >&2
