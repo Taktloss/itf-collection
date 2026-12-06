@@ -65,6 +65,8 @@ psxrecomp_add_game_runtime(psx-runtime
     # und NIE committet (CLAUDE.md, abweichend vom Upstream-Template).
     GEN_MARKER "generated/SLES_003.33_dispatch.c"
     GEN_FULL_GLOB "generated/SLES_003.33_full_*.c"
+    # Touch-Tasten (eingebautes Mod-Plugin itf.touch, mods/preloaded/packages/itf.input.touch)
+    EXTRAS_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/input/touch/itf_touch.c"
     # CODEGEN_SETUP_SOURCES — add with recomp-ui / wizard later
 )
 
