@@ -280,6 +280,8 @@ PS1-Szene → [interne Auflösung ×N] → [Geometrie/Texturen] → Ausgabe-Puff
 
 **Ist-Stand Phase 0:** psxrecomp hat schon interne Auflösung 1×–32× (plus dynamisch), SSAA (`supersample`), FXAA (`fxaa`/`fxaa_hq`), Bloom, CRT-Filter (`raw|crt|composite|trinitron`) und Scanlines, Texturfilter `nearest|bilinear|stable|xbr`, `dithering on|fine|off`, `texture_lod`, anisotrope Filterung, HD-Texturen dump/replace (DuckStation-Format, nur OpenGL) und benutzerdefinierte Mehrpass-Post-Shader (`[video] post_shader = "*.pfx"`, GLSL 330, nur OpenGL, siehe `docs/POST_EFFECTS.md`). **Es fehlen:** FSR 1, CAS/Schärfen, SMAA. MSAA lehnt Upstream bewusst ab. Phase 8 heißt also vor allem: vorhandene Optionen im Launcher freilegen, FSR 1 (EASU+RCAS) und CAS als `.pfx`-Pässe schreiben, Presets bauen, für GLES/Vulkan nachziehen.
 
+**Nachtrag aus Phase 6c (Wunsch des Nutzers):** Das Spielmenü im Spiel ausbauen. Bei ITF zeigt die Runtime nur ihr kleines Ersatzmenü (Vollbild, Fenstergröße, Lautstärke, Resume; unter Android sind die ersten beiden sinnlos). Zu entscheiden: das große recomp-ui-Menü auch für Spiele mit einer Disc zulassen (Touch-Weiterleitung dort neu nötig) oder das Ersatzmenü gezielt erweitern (Grafikoptionen, Touch-Tasten an/aus, Deckkraft). Siehe `docs/NOTES.md`, Abschnitt Touch-Steuerung.
+
 **8.1 Rendering an der Quelle** (größter Gewinn, wenig Risiko)
 - Interne Auflösung (`internal_resolution`, bzw. `supersample`), Downsampling auf Fenstergröße.
 - `geometry_correction` gegen das PS1-typische Wackeln der Polygone, `perspective_texturing` gegen verzerrte Texturen.

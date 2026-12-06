@@ -388,3 +388,19 @@ International_Track___Field --disc <cue> --renderer opengl|software \
     - Werkzeuge dazu: `tools/capture_test.sh` und `tools/android/device_test.sh` kennen jetzt `--settings <datei>`; `device_test.sh` außerdem `--env K=V`, `--tag` und `--record-ref`.
   - Xiaomi blockiert `adb install` (INSTALL_FAILED_USER_RESTRICTED). Deshalb hat `tools/android/device_test.sh` jetzt `--no-install`; die APK wird dann am Gerät von Hand installiert.
   - Im Testlauf zeigt das Pad die 320×240-Fläche (`setFixedSize`) als kleinen schwarzen Block links oben. Das betrifft nur den Testmodus.
+
+### Leistung (Xiaomi Pad 6)
+- OpenGL ES, 4× interne Auflösung: im Mittel etwa 20 % Reserve pro Frame. Einzelne Ruckler (Ausreißer einzelner Frames) sind nicht gemessen.
+- Capture läuft ohne Bremse: race100 dauert bei 1× 78 s, bei 4× 110 s; in Echtzeit wären es etwa 132 s.
+
+### Touch-Steuerung
+- Eingebautes Mod-Plugin `itf.touch` (`shared/input/touch/itf_touch.c`, Paket `games/itf1996/mods/preloaded/packages/itf.input.touch/`). Keine Runtime-Änderung, Entscheidung in `docs/DECISIONS.md`.
+- Eingabe: `psx_mod_set_controller_source(0, …)`, active-low, die Runtime verknüpft per AND mit Tastatur und Gamepad. Drücke werden bis zum nächsten Frame gemerkt, damit kurzes Tippen nicht verloren geht; danach greift die Pulsdehnung wie beim Gamepad.
+- Touch-Ereignisse kommen über `SDL_AddEventWatch`, unter Android im Java-Thread. Deshalb Finger-Tabelle mit Spinlock und gemerkte Drücke als Atomics.
+- Die Menütaste schickt F10 (`SDL_PushEvent`), damit öffnet recomp-ui das Spielmenü. Solange das Menü die Eingabe hält, meldet die Touch-Quelle keine Tasten.
+- Zeichnen im HUD-Hook auf dem GL-Thread, eigener kleiner Shader (`#version 300 es` oder `330`), Formen als SDF. Der GL-Zustand wird gesichert und wiederhergestellt.
+- Aktiv nur unter Android oder mit `ITF_TOUCH=1`, nie im Capture-Modus. Der Rauchtest ist deshalb unverändert.
+- Layout-Datei `files/touch_layout.ini` (Pfad per `ITF_TOUCH_LAYOUT`), geschrieben vom Editor `TouchEditorActivity`. Standardwerte stehen doppelt (`k_default` in C, `DEFAULTS` in `TouchLayout.java`) und müssen gleich bleiben.
+- Test auf dem Pad (2026-12-06): Plugin aktiv laut logcat, keine Shader-Fehler, Hämmern, Menütaste und Editor funktionieren laut Nutzer.
+- **Spielmenü per Touch:** Das Menü mit Display/Audio/Game ist bei ITF das Ersatzmenü der Runtime (`psx_runtime_menu.c`, Software-Bild 640×480, über das ganze Fenster gestreckt). recomp-ui übernimmt das Menü absichtlich nur bei Spielen mit mehreren Discs (`p_attach`, `default_selection`). Das Ersatzmenü bekam bisher nur Tasten und Gamepad. Neu in der Runtime: `psx_runtime_menu_pointer()` reicht Finger und linke Maustaste an `recomp_runtime_ui_handle_pointer` weiter. Unter Android nutzt das Menü die Touch-Ansicht (größere Zeilen, −/+, Leiste mit Zurück/Hoch/Runter/Schließen). Bei offenem Menü zeichnet das Touch-Plugin nichts und löst nichts aus. Auf dem Pad getestet (2026-12-06).
+- Bisher nur ITF 1996. ITF 2 bekommt dasselbe Paket, sobald das Modul existiert.
