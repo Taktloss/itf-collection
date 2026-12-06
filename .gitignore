@@ -1,0 +1,39 @@
+# Spieldaten und BIOS – niemals committen
+*.bin
+*.cue
+*.iso
+*.img
+*.chd
+*.mcd
+*.mcr
+SCPH*.BIN
+bios/
+isos/
+disc/
+prepared_disc/
+analysis/
+
+# Generierter Spielcode und Laufzeit-Artefakte mit Spielcode
+generated/
+overlay_captures.json
+.cache/
+
+# Spielstände, Testdaten (Replays, Screenshots)
+saves/
+testdata/
+replays/
+
+# Builds
+build/
+build-*/
+out/
+*.so
+*.dll
+*.exe
+*.apk
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
