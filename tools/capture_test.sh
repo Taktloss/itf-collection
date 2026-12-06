@@ -15,6 +15,7 @@
 #   --from N --to N --every N   aufgenommene Frames (Standard 0, 3000, 100)
 #   --size WxH          Bildgröße (Standard 320x240)
 #   --wav               Ton als <ausgabeordner>/audio.wav aufzeichnen
+#   --settings <datei>  andere Testvorlage als games/<spiel>/tests/settings.toml
 #   -h, --help          diese Hilfe
 #
 # Ergebnis: <ausgabeordner>/frame_NNNNNN.png, log.txt, ggf. audio.wav.
@@ -30,7 +31,7 @@ usage() { awk 'NR>1 && /^#/{sub(/^# ?/,"");print;next} NR>1{exit}' "${BASH_SOURC
 [ $# -ge 4 ] || usage 2
 GAME=$1 DISC=$2 SCRIPT=$3 OUT=$4; shift 4
 BUILD="$ROOT/games/$GAME/build-release"
-RENDERER=opengl FROM=0 TO=3000 EVERY=100 SIZE=320x240 WAV=0
+RENDERER=opengl FROM=0 TO=3000 EVERY=100 SIZE=320x240 WAV=0 SETTINGS=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --build) BUILD=$2; shift 2 ;;
@@ -40,12 +41,13 @@ while [ $# -gt 0 ]; do
         --every) EVERY=$2; shift 2 ;;
         --size) SIZE=$2; shift 2 ;;
         --wav) WAV=1; shift ;;
+        --settings) SETTINGS=$2; shift 2 ;;
         -h|--help) usage 0 ;;
         *) echo "Unbekannte Option: $1" >&2; usage 2 ;;
     esac
 done
 
-TEMPLATE="$ROOT/games/$GAME/tests/settings.toml"
+TEMPLATE=${SETTINGS:-"$ROOT/games/$GAME/tests/settings.toml"}
 EXE=$(find "$BUILD" -maxdepth 1 -type f -perm -u+x -name 'International_Track*' | head -1)
 [ -n "$EXE" ] || { echo "Fehler: keine Spiel-EXE in $BUILD" >&2; exit 2; }
 [ -f "$TEMPLATE" ] || { echo "Fehler: Testvorlage fehlt: $TEMPLATE" >&2; exit 2; }

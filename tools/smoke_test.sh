@@ -71,7 +71,7 @@ for game in itf1996 itf2000; do
             echo "== $game/$test/$renderer: OK ($(wc -l < "$sums") Dateien gleich)"
         else
             n=$(diff "$ref" "$sums" | grep -c '^>' || true)
-            first=$(diff "$ref" "$sums" | grep '^>' | head -1 | awk '{print $3}')
+            first=$(diff "$ref" "$sums" | grep '^>' | head -1 | awk '{print $3}' || true)
             echo "== $game/$test/$renderer: ABWEICHUNG in $n Dateien, zuerst $first" >&2; rc=1
         fi
     done
