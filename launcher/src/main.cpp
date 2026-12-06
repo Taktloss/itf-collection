@@ -83,8 +83,10 @@ GameEntry find_game(const CollectionGame& g, const std::string& base_dir,
 
 // Startet das Spiel und wartet auf sein Ende. Das Menü-Fenster ist solange
 // versteckt; Events werden weiter abgeholt, damit das System nicht meckert.
+// Kommt dabei ein Beenden-Wunsch (SIGTERM, Abmelden), setzt es *quit, damit
+// der Launcher nach dem Spiel nicht im Menü stehen bleibt.
 int run_game(const GameEntry& g, SDL_Window* window,
-             const std::vector<std::string>& extra) {
+             const std::vector<std::string>& extra, bool* quit) {
     std::vector<const char*> args = {g.exe_path.c_str()};
     for (const auto& a : extra) args.push_back(a.c_str());
     args.push_back(nullptr);
@@ -109,7 +111,8 @@ int run_game(const GameEntry& g, SDL_Window* window,
     int code = 0;
     while (!SDL_WaitProcess(proc, false, &code)) {
         SDL_Event ev;
-        while (SDL_PollEvent(&ev)) {}
+        while (SDL_PollEvent(&ev))
+            if (ev.type == SDL_EVENT_QUIT) *quit = true;
         SDL_Delay(50);
     }
     SDL_DestroyProcess(proc);
@@ -301,9 +304,10 @@ int main(int argc, char** argv) {
         frame++;
 
         if (pending_launch >= 0 && frame > 6) {
-            run_game(games[pending_launch], window, opt.game_args);
+            bool quit = false;
+            run_game(games[pending_launch], window, opt.game_args, &quit);
             pending_launch = -1;
-            if (opt.quit_after_game) running = false;
+            if (quit || opt.quit_after_game) running = false;
         }
     }
 
