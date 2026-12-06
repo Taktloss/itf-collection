@@ -10,6 +10,7 @@ Aufruf: pad_driver.py <ausgabeordner> <kommando>...
   press <taste>[+taste] [frames]   Taste(n) drücken (Standard 3 Frames)
   mash <a> <b> <paare> <frames>    abwechselnd hämmern
   waitgo <max_frames>              warten, bis sich die 2P-Tempoanzeige ändert (Startschuss)
+  tosel                            ITF 1 Practice: über das Pause-Menü zur Event-Auswahl (geprüft)
   shot <name>                      Screenshot nach <ausgabeordner>/<name>.png
   frame                            aktuellen Frame ausgeben
 Tasten: select l3 r3 start up right down left l2 r2 l1 r1 tri circle cross square
@@ -65,4 +66,24 @@ while i < len(args):
             if sum(abs(x-y) for x, y in zip(base, c)) > 2000:
                 print("go bei frame", frame()); break
         i += 2
+    elif a == "tosel":
+        # ITF 1 Practice: über Pause-Menü (EVENT SELECT) zurück zur Event-Auswahl,
+        # mit Prüfung per Screenshot (blaue Infobox unten), bis zu 6 Versuche.
+        from PIL import Image
+        def at_select():
+            cmd({"cmd": "screenshot", "path": f"{OUT}/_sel.png"})
+            im = Image.open(f"{OUT}/_sel.png").convert("RGB")
+            w, h = im.size
+            box = im.crop((int(w*60/512), int(h*165/240), int(w*450/512), int(h*172/240))).resize((1, 1)).getpixel((0, 0))
+            top = im.crop((0, int(h*30/240), w, int(h*60/240))).resize((1, 1)).getpixel((0, 0))
+            dark_top = max(top) < 80 and top[0] > top[1]   # dunkles Violett der Auswahl
+            return dark_top and box[2] > 100 and box[2] > box[0] + 40 and box[2] > box[1] + 60
+        ok = False
+        for _ in range(6):
+            if at_select(): ok = True; break
+            cmd({"cmd": "press", "buttons": mask("start"), "frames": 6}); wait(60)
+            cmd({"cmd": "press", "buttons": mask("down"), "frames": 8}); wait(40)
+            cmd({"cmd": "press", "buttons": mask("cross"), "frames": 8}); wait(180)
+        print("tosel", "ok" if ok else "FEHLGESCHLAGEN", "frame", frame())
+        i += 1
     else: sys.exit(f"unbekannt: {a}")
