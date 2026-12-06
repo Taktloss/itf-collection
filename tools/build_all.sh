@@ -4,6 +4,7 @@
 # Erzeugt pro Spiel aus der EIGENEN Disc den Spiel-C-Code (psxrecomp generate)
 # und baut ihn (psxrecomp rebuild). Spiele ohne angegebene Disc werden
 # übersprungen – ein einzelnes Spiel ist ein normaler Betriebsmodus.
+# Danach wird der Collection-Launcher gebaut (enthält keinen Spielcode).
 #
 # Aufruf:
 #   tools/build_all.sh --itf1996 <cue> [--itf2000 <cue>] [Optionen]
@@ -15,10 +16,12 @@
 #   --build-type <typ>  Release (Standard), Dev (optimiert + TCP-Debugserver)
 #                       oder Debug (unoptimiert + Debugserver)
 #   --skip-generate     nur bauen (generated/ muss schon existieren)
+#   --launcher-only     nur den Collection-Launcher bauen (keine Disc nötig)
 #   -h, --help          diese Hilfe
 #
 # Compiler: $CC/$CXX, Standard gcc/g++.
-# Ausgabe: games/<spiel>/build-release | build-dev | build-debug
+# Ausgabe: games/<spiel>/build-release | build-dev | build-debug,
+#          launcher/build-release | build-dev | build-debug/itf-collection
 # Exit-Codes: 0 ok, 1 Build-Fehler, 2 Aufruffehler, 3 Disc passt nicht.
 set -euo pipefail
 
@@ -31,6 +34,7 @@ declare -A DISC=()
 BIOS=""
 BUILD_TYPE="Release"
 SKIP_GENERATE=0
+LAUNCHER_ONLY=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -40,6 +44,7 @@ while [ $# -gt 0 ]; do
         --bios) BIOS=$2; shift 2 ;;
         --build-type) BUILD_TYPE=$2; shift 2 ;;
         --skip-generate) SKIP_GENERATE=1; shift ;;
+        --launcher-only) LAUNCHER_ONLY=1; shift ;;
         -h|--help) usage 0 ;;
         *) echo "Unbekannte Option: $1" >&2; usage 2 ;;
     esac
@@ -52,12 +57,13 @@ case "$BUILD_TYPE" in
     *) echo "Fehler: --build-type muss Release, Dev oder Debug sein" >&2; exit 2 ;;
 esac
 
-if [ ${#DISC[@]} -eq 0 ]; then
+if [ ${#DISC[@]} -eq 0 ] && [ "$LAUNCHER_ONLY" -eq 0 ]; then
     echo "Fehler: keine Disc angegeben (--itf1996 und/oder --itf2000)" >&2
     exit 2
 fi
 
 [ -f "$CLI" ] || { echo "Fehler: psxrecomp fehlt – git submodule update --init --recursive" >&2; exit 2; }
+[ -f "$ROOT/recomp-ui/recomp_ui.cmake" ] || { echo "Fehler: recomp-ui fehlt – git submodule update --init --recursive" >&2; exit 2; }
 
 build_game() {
     local game=$1 disc=$2
@@ -101,13 +107,24 @@ build_game() {
     cmake --build "$proj/$BUILD_DIR" --target psx-runtime
 }
 
+build_launcher() {
+    echo "== launcher: Build ($BUILD_TYPE) nach launcher/$BUILD_DIR"
+    cmake -S "$ROOT/launcher" -B "$ROOT/launcher/$BUILD_DIR" -G Ninja \
+        -DCMAKE_BUILD_TYPE="$CMAKE_TYPE" \
+        -DCMAKE_C_COMPILER="${CC:-gcc}" -DCMAKE_CXX_COMPILER="${CXX:-g++}"
+    cmake --build "$ROOT/launcher/$BUILD_DIR"
+}
+
 rc=0
-for game in itf1996 itf2000; do
-    if [ -n "${DISC[$game]:-}" ]; then
-        build_game "$game" "${DISC[$game]}" || rc=$?
-        [ "$rc" -eq 0 ] || { echo "== $game: fehlgeschlagen (Exit $rc)" >&2; exit "$rc"; }
-    else
-        echo "== $game: keine Disc angegeben – übersprungen"
-    fi
-done
+if [ "$LAUNCHER_ONLY" -eq 0 ]; then
+    for game in itf1996 itf2000; do
+        if [ -n "${DISC[$game]:-}" ]; then
+            build_game "$game" "${DISC[$game]}" || rc=$?
+            [ "$rc" -eq 0 ] || { echo "== $game: fehlgeschlagen (Exit $rc)" >&2; exit "$rc"; }
+        else
+            echo "== $game: keine Disc angegeben – übersprungen"
+        fi
+    done
+fi
+build_launcher || { echo "== launcher: fehlgeschlagen" >&2; exit 1; }
 echo "== fertig"

@@ -1,0 +1,42 @@
+cmake_minimum_required(VERSION 3.20)
+# Collection-Launcher: listet die Spiele, startet sie als eigene EXE.
+# Enthält keinen Spielcode und darf öffentlich gebaut werden.
+project(itf_collection_launcher LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# Dear ImGui, stb und Schriften kommen aus dem recomp-ui-Submodule.
+set(RECOMP_UI_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../recomp-ui" CACHE PATH "Path to recomp-ui")
+set(RUI_THIRD "${RECOMP_UI_ROOT}/src/third_party")
+if(NOT EXISTS "${RUI_THIRD}/imgui/imgui.h")
+    message(FATAL_ERROR "recomp-ui fehlt: git submodule update --init --recursive")
+endif()
+
+find_package(SDL3 REQUIRED CONFIG)
+find_package(OpenGL REQUIRED)
+
+add_executable(itf-collection
+    src/main.cpp
+    ${RUI_THIRD}/imgui/imgui.cpp
+    ${RUI_THIRD}/imgui/imgui_draw.cpp
+    ${RUI_THIRD}/imgui/imgui_tables.cpp
+    ${RUI_THIRD}/imgui/imgui_widgets.cpp
+    ${RUI_THIRD}/imgui/backends/imgui_impl_sdl3.cpp
+    ${RUI_THIRD}/imgui/backends/imgui_impl_opengl3.cpp
+)
+target_include_directories(itf-collection PRIVATE src ${RUI_THIRD} ${RUI_THIRD}/imgui)
+target_link_libraries(itf-collection PRIVATE SDL3::SDL3 OpenGL::GL)
+if(WIN32)
+    set_target_properties(itf-collection PROPERTIES WIN32_EXECUTABLE ON)
+endif()
+
+# Schriften neben die EXE (OFL, siehe recomp-ui/assets/common/fonts).
+set(_fonts "${RECOMP_UI_ROOT}/assets/common/fonts")
+add_custom_command(TARGET itf-collection POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:itf-collection>/fonts"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${_fonts}/LatoLatin-Regular.ttf" "${_fonts}/LatoLatin-Bold.ttf" "${_fonts}/NOTICE.md"
+        "$<TARGET_FILE_DIR:itf-collection>/fonts/"
+    COMMENT "Schriften für den Launcher bereitstellen"
+    VERBATIM)
