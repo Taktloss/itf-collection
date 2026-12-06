@@ -1,0 +1,55 @@
+# Autofilled by tools/new_project_layout/probe_disc.py from your legal dump.
+# Review before shipping. Runtime quirks / overlay seeds still need hand work.
+
+[game]
+# Kein `disc =` hier: Der Disc-Pfad wird immer als Parameter übergeben
+# (tools/build_all.sh --disc, Runtime --disc), nie fest eingetragen.
+name = "International Track & Field"
+id = "SLES-00333"
+players = 5
+exe = "disc/SLES_003.33"
+load_address = "0x80010000"
+entry_pc = "0x80013154"
+text_size = "0x000A1800"
+stack_base = "0x801FFFF0"
+
+# Digests are for data Track 01 (first BINARY FILE / TRACK 01).
+[prepare_disc]
+out_dir = "disc"
+bin_name = "International Track & Field (Europe).bin"
+cue_name = "International Track & Field (Europe).cue"
+boot_exe = "SLES_003.33"
+known_sizes = [286106688]
+known_md5 = [
+  "28cbfd5ea4181529acd6550dfc6d0782",
+]
+known_sha1 = [
+  "35e524576fb670806fcf7aed06adc64d5db5818c",
+]
+known_crc32 = [
+  "c69b6d87",
+]
+
+[recompiler]
+seeds = "seeds/ghidra_funcs.txt"
+out_dir = "generated"
+strict = true
+
+[runtime]
+window_title = "International Track & Field Recompiled"
+memcard_dir = "saves"
+overlay_cache = true
+
+[video]
+renderer = "opengl"
+aspect_ratio = "4:3"
+
+[controller]
+default_mode = "digital"
+
+# Online mount gate: digests + track count + optional TOC fingerprint
+# (see docs/NETPLAY.md).
+[netplay]
+require_cue = true
+required_tracks = 1
+required_disc_fp = "364ff4c285114cff03eec995291a0ec7066d65787a1a2d192bb3b3f0afa7c34e"

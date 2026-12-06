@@ -1,0 +1,48 @@
+{
+  "format_version": 1,
+  "game": {
+    "name": "International Track & Field",
+    "id": "SLES-00333",
+    "boot_exe": "SLES_003.33"
+  },
+  "marketing": {
+    "description": "",
+    "publisher": "Konami",
+    "year": "1996",
+    "region": "PAL",
+    "players": 5
+  },
+  "rom_identity": {
+    "cue_name": "International Track & Field (Europe).cue",
+    "bin_name": "International Track & Field (Europe).bin",
+    "track_counts": [
+      1
+    ],
+    "require_cue": true,
+    "data_track": {
+      "size": 286106688,
+      "md5": "28cbfd5ea4181529acd6550dfc6d0782",
+      "sha1": "35e524576fb670806fcf7aed06adc64d5db5818c",
+      "crc32": "c69b6d87"
+    },
+    "disc_fp": "364ff4c285114cff03eec995291a0ec7066d65787a1a2d192bb3b3f0afa7c34e"
+  },
+  "exe": {
+    "load_address": "0x80010000",
+    "entry_pc": "0x80013154",
+    "text_size": "0x000A1800",
+    "stack_base": "0x801FFFF0"
+  },
+  "seeds": {
+    "count": 1179,
+    "source": "boot_exe_jal"
+  },
+  "warnings": [
+    "cue has only 1 TRACK \u2014 Track-01-only dumps fail multi-track netplay/catalog gates; prefer a full Redump cue."
+  ],
+  "notes": [
+    "entry_pc/load_address/text_size/stack_base taken from PS-X EXE header.",
+    "seeds are first-pass boot-EXE JAL targets (+ entry); expect to grow as overlays / runtime paths are discovered.",
+    "required_disc_fp is psxrecomp-toc-v1 (matches runtime DiscIdentity)."
+  ]
+}

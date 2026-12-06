@@ -37,3 +37,6 @@ out/
 .idea/
 *.swp
 .DS_Store
+
+# Lokaler Symlink auf das gemeinsame Submodule (legt tools/build_all.sh an)
+games/*/psxrecomp
