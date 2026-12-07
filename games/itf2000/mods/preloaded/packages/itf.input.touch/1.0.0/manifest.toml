@@ -1,0 +1,23 @@
+format_version = 5
+id = "itf.input.touch"
+version = "1.0.0"
+name = "Touch-Steuerung"
+author = "ITF Collection"
+description = "Virtuelle Tasten für Spieler 1 auf Touchscreens (Android). Layout auf der Startseite einstellbar. Am Desktop ohne Wirkung."
+resolver = "declarative"
+save_compatibility = "shared"
+
+[[target]]
+game_id = "SLES-02448"
+
+[[feature]]
+id = "touch-controls"
+name = "Touch-Steuerung"
+description = "Zeigt einstellbare Touch-Tasten über dem Spielbild (nur Android)."
+group = "Eingabe"
+default_enabled = true
+hidden = true
+
+[[plugin]]
+feature = "touch-controls"
+id = "itf.touch"

@@ -1,0 +1,61 @@
+# Autofilled by tools/new_project_layout/probe_disc.py from your legal dump.
+# Review before shipping. Runtime quirks / overlay seeds still need hand work.
+
+[game]
+# Kein `disc =` hier: Der Disc-Pfad wird immer als Parameter übergeben
+# (tools/build_all.sh --disc, Runtime --disc), nie fest eingetragen.
+name = "International Track & Field 2"
+id = "SLES-02448"
+players = 5
+exe = "disc/SLES_024.48"
+load_address = "0x80010000"
+entry_pc = "0x80010008"
+text_size = "0x000A1000"
+stack_base = "0x801FFFF0"
+
+# Digests are for data Track 01 (first BINARY FILE / TRACK 01).
+[prepare_disc]
+out_dir = "disc"
+bin_name = "International Track & Field 2 (Europe).bin"
+cue_name = "International Track & Field 2 (Europe).cue"
+boot_exe = "SLES_024.48"
+known_sizes = [549450720]
+known_md5 = [
+  "b51ed0a391763e759713fcfac62bea8c",
+]
+known_sha1 = [
+  "3857a4a415c4e02fbe89e56c61c31fe7d2f73829",
+]
+known_crc32 = [
+  "01e83a0c",
+]
+
+[recompiler]
+seeds = "seeds/ghidra_funcs.txt"
+out_dir = "generated"
+strict = true
+
+[runtime]
+window_title = "International Track & Field 2 Recompiled"
+memcard_dir = "saves"
+overlay_cache = true
+# ITF 2 lädt seine Event-Module (100M.BIN, HAMMER.BIN …) an die Heap-Basis
+# 0x800B0EA8, also 0x158 Byte unterhalb des EXE-Textendes 0x800B1000. Der
+# EXE-Text ab 0x8008F980 ist BSS (vom Startcode genullt), echter Code liegt
+# darunter. Die Grenze deshalb knapp unter die Heap-Basis legen, damit die
+# Module ganz als Overlay gelten (docs/NOTES.md, Phase 7).
+overlay_region_floor = "0xB0000"
+
+[video]
+renderer = "opengl"
+aspect_ratio = "4:3"
+
+[controller]
+default_mode = "digital"
+
+# Online mount gate: digests + track count + optional TOC fingerprint
+# (see docs/NETPLAY.md).
+[netplay]
+require_cue = true
+required_tracks = 1
+required_disc_fp = "8ff274933f69a0bc6f9e5bad5d411a324d5db08b74110b9c54312895af19243b"
