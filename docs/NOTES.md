@@ -418,3 +418,38 @@ International_Track___Field --disc <cue> --renderer opengl|software \
 - libwebp kommt beim ersten Konfigurieren noch aus dem Netz (siehe Build).
 - Spielmenü ausbauen: nach Phase 8 verschoben (PLAN.md).
 - ITF 2 bekommt das Touch-Paket, sobald das Modul existiert (Phase 7).
+
+## Phase 7 – Spiel 2: International Track & Field 2 (2026-12-07, in Arbeit)
+
+### Scaffold
+- Disc SLES-02448 (Redump-gleich, siehe `games/itf2000/docs/DISC.md`). `setup_project.sh` mit denselben Optionen wie bei Spiel 1 (`--year 2000`), Probe: Einstieg `0x80010008`, `text_size 0xA1000`, 989 JAL-Seeds.
+- Übernommen nach `games/itf2000/` wie bei Spiel 1. `CMakeLists.txt` ist die von ITF 1 (recomp-ui, Tastaturbelegung, Touch-Plugin) mit Name, Titel und Serial von ITF 2. Touch-Paket mit Ziel SLES-02448. Kein `lock_mode`: ITF 2 nutzt eventuell Analog-Sticks (prüfen).
+- `generate`: 132 Shards, 4,8 Mio. Zeilen C, 2377 Dispatch-Einträge, 176 MB. Erster Boot ohne Eingabe: Speicherkarten-Prüfung, Konami/KCET-Logos, Titel (ARCADE/CHALLENGE/OPTION), Bestenlisten, Ranglisten, 3D-Demorennen, Schleife. Keine Fehler.
+
+### Overlays: Event-Module aus VX161_E.BIN
+- `VX161_E.BIN` (LBA 1000, 31,6 MB) ist ein Verbund von 565 Dateien ohne eigenes Verzeichnis. Die Dateitabelle liegt in der Boot-EXE ab `0x8007ED0C`, 24 Byte je Eintrag: LBA, Name (12 Byte), Typ, Größe. Die STR-Videos liegen auf festen LBAs (30000, 50000, …).
+- Programmmodule (Wort 0 = Kennung, danach Code): Typ `0x2000` `100M`, `1KMTT`, `CANOE`, `ENDING`, `HAMMER`, `JAVELIN`, `LONGJUMP`, `OPTION`, `POLE`, `SBOARD`, `SWIMMING`, `VAULT`, `WLIFT` sowie Typ `0x1F00` `T_HOSOE`, `T_KAKITI`, `T_OJIMA`, `T_SIGURA`. `REPLAY*.BIN` und `VSSVER.SCC` sind Daten.
+- Geladen wird unkomprimiert an die Heap-Basis `0x800B0EA8`. Der Startcode nullt das BSS `0x8008F980–0x800B0EA8` und legt dort den Heap an (Wort `0x800759AC`). Eingesprungen wird über die Modus-Sprungtabelle `0x80078D60` (`0x800B0EAC`, `0x800B0F54`, `0x800B1118`, `0x800B2A40`, `0x800B2BE0`, `0x800B2F98`, `0x800B34A4`). Belegt durch Overlay-Aufzeichnungen im Demorennen (100M, HAMMER, WLIFT: RAM = Container-Bytes).
+- **Overlay-Grenze:** Die Module beginnen 0x158 Byte unter dem EXE-Textende `0x800B1000`. Standardmäßig galt ihr Anfang (auch der Einstieg `0x800B0EAC`) deshalb als EXE-Text und lief im Interpreter. `game.toml`: `overlay_region_floor = "0xB0000"` (darunter liegt nur BSS).
+- **AOT:** `games/itf2000/aot/overlays.json`, 17 Images `fixed_address_extents` aus `VX161_E.BIN` mit SHA-256, 120 Prüfwörter aus der EXE (Dateitabelle, Heap-Basis, Startcode, Sprungtabelle), `static_output`. CMake: `GAME_OVERLAY_STATIC_C`. `generate` baut den Shard bei jedem Build aus der eigenen Disc: 17 Rezepte, alle Paare gültig, alle Wächter passen, 37 359 Varianten in 21 Dateien (`generated/`, nicht committet).
+- **Ergebnis Demolauf** (`PSX_OVERLAY_AUTOCOMPILE_OFF=1`, ca. 19 700 Frames): Overlay-Bereich 0 interpretierte Adressen (vorher 320), Interpreter gesamt 0,9 Mio. statt 53 Mio. Instruktionen.
+- Weiter interpretiert: OpenBIOS-Kernel-RAM (`0x281C`, `0x357C`, `0xDFAC–0xDFD4`), wie bei Spiel 1 vorgesehen. Außerdem 6 Blöcke bei `0x8005444C`: eine Psy-Q-Routine, die sich beim ersten Aufruf selbst umschreibt (Text-Wächter greift, korrekt).
+- Werkzeug: `tools/capture_test.sh --report` kopiert Laufbericht und Overlay-Aufzeichnungen nach `<ausgabe>/run/`.
+
+### Eingabe: Multitap
+- Mit `multitap = true` (Testvorlage von ITF 1) reagiert ITF 2 im Titelmenü nur aufs Steuerkreuz, nicht auf START, Kreuz oder Kreis. Die Pad-Daten kommen an (gehaltener Zustand `0x8008FB14`), aber die Auslöse-Bits (`0x8008FB10`) werden nur für Spieler gebildet, deren Eintrag (`0x800A7F34 + n·0x170`, Wort 0) Bit `0x100` trägt. Das setzt die Pad-Auswertung ab `0x8003BEF0` nicht, solange der Multitap steckt. Ohne Multitap ist das Bit gesetzt und alles läuft.
+- Offen: Auf echter Hardware unterstützt ITF 2 den Multitap (4 Spieler). Die Multitap-Emulation der Runtime gegen Beetle prüfen, bevor ITF 2 mit Multitap ausgeliefert wird. Bis dahin ITF 2 ohne Multitap testen.
+
+### Event-Durchlauf (Dev-Build, `PSX_OVERLAY_AUTOCOMPILE_OFF=1`, ohne Multitap, 175 000 Frames)
+Angespielt über Debug-Server und Skript (Arcade, P1, je Event bis zum Ausscheiden): 100 m, Weitsprung, Stabhochsprung, Hammer, Speer, Gewichtheben, Turmspringen, 50 m Freistil, Pferdsprung, 1 km Zeitfahren, Bahnsprint (folgte nach Qualifikation im Zeitfahren), Kanu, dazu OPTION mit Untermenüs und CHALLENGE (dieselben Event-Module). Alle Module laden und laufen, keine Abstürze, keine Bildfehler auf den Screenshots.
+Nicht erreicht: `ENDING` (Arcade ganz durchspielen) und `T_HOSOE`/`T_KAKITI`/`T_OJIMA`/`T_SIGURA` (Zugang unbekannt). Sie sind AOT-übersetzt, aber nicht im Lauf geprüft.
+
+Laufbericht: Interpreter gesamt 3,7 Mio. Instruktionen, davon fast alles OpenBIOS-Kernel-RAM (wie vorgesehen) und 6 Blöcke der selbstmodifizierenden Psy-Q-Routine. **Overlay: 8 Adressen, 3 310 Aufrufe im Interpreter**:
+- `0x800B0EAC` (1×, Moduleinstieg beim allerersten Laden, bevor die Einheit gültig ist)
+- SBOARD `0x800B81EC`, `0x800C4944`, `0x800C4A24`, `0x800C4F5C`, `0x800C509C`; JAVELIN `0x800B8F1C`; LONGJUMP `0x800B94B4`
+
+Die sieben Modul-Adressen sind Ziele von switch-Sprungtabellen in fünf Tabellen (SBOARD `0x800D2120`, `0x800D24B0`, `0x800D24C8`; JAVELIN `0x800C0864`; LONGJUMP `0x800C03D0`). Alle haben dieselbe Form: `sltiu; beqz; <unabhängiger Befehl im Delay-Slot, z. B. move $22,$7 oder sw $ra>; lui; addiu; sll; addu; lw; nop; jr`. Die Tabellenerkennung kannte nur `sltiu; beq; nop; sll` und `sltiu; beq; lui(Delay-Slot); addiu; sll`. Dadurch blieb die ganze Tabelle unaufgelöst, `jr` wurde zum dynamischen Sprung, und die nicht anderweitig gefundenen Fälle liefen im Interpreter.
+
+**Behoben in psxrecomp (Erkennung verallgemeinert, nicht per Profil-Eintrag):** Die Form mit belegtem Delay-Slot wird akzeptiert, wenn der Befehl dort kein Sprung ist und weder Index, Guard noch Basisregister schreibt (er läuft auf beiden Pfaden). Geändert in beiden Erkennungen, die gleichlaufen müssen: `recompiler/src/function_analysis.cpp` (`resolve_exact_bounded_jump_table`, erzeugt den Code) und `tools/compile_overlays.py` (`_find_jump_table_targets`, Walk und Klassifikation). Tests: `reachable_discovery_test` (C++, Form plus 4 Ablehnungsfälle) und `tools/tests/test_overlay_jump_table_delay_slot.py` (neu, in CTest). Wichtig: Nur die Python-Seite zu ändern reicht nicht. Die Fälle stehen dann zwar im Walk, aber der C++-Recompiler erzeugt weiter einen dynamischen Sprung.
+
+**Ergebnis nach Neubau** (SBOARD, Speer, Weitsprung erneut angespielt, 33 400 Frames): Overlay im Interpreter **1 Adresse, 1 Aufruf** (vorher 8 / 3 310). Übrig ist nur `0x800B0EAC`: der allererste Moduleinstieg, bevor die Einheit gültig ist. Vorbestehender Fehlschlag ohne Bezug zur Änderung: `test_overlay_no_split_guard.py::test_root_policy_is_part_of_the_cache_namespace` schlägt auch auf dem alten Stand fehl.
