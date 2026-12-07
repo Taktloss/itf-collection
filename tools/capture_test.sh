@@ -16,6 +16,8 @@
 #   --size WxH          Bildgröße (Standard 320x240)
 #   --wav               Ton als <ausgabeordner>/audio.wav aufzeichnen
 #   --settings <datei>  andere Testvorlage als games/<spiel>/tests/settings.toml
+#   --report            Laufbericht (psx_last_run_report.json) und ggf.
+#                       overlay_captures.json nach <ausgabeordner>/run/ kopieren
 #   -h, --help          diese Hilfe
 #
 # Ergebnis: <ausgabeordner>/frame_NNNNNN.png, log.txt, ggf. audio.wav.
@@ -31,7 +33,7 @@ usage() { awk 'NR>1 && /^#/{sub(/^# ?/,"");print;next} NR>1{exit}' "${BASH_SOURC
 [ $# -ge 4 ] || usage 2
 GAME=$1 DISC=$2 SCRIPT=$3 OUT=$4; shift 4
 BUILD="$ROOT/games/$GAME/build-release"
-RENDERER=opengl FROM=0 TO=3000 EVERY=100 SIZE=320x240 WAV=0 SETTINGS=""
+RENDERER=opengl FROM=0 TO=3000 EVERY=100 SIZE=320x240 WAV=0 SETTINGS="" REPORT=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --build) BUILD=$2; shift 2 ;;
@@ -42,6 +44,7 @@ while [ $# -gt 0 ]; do
         --size) SIZE=$2; shift 2 ;;
         --wav) WAV=1; shift ;;
         --settings) SETTINGS=$2; shift 2 ;;
+        --report) REPORT=1; shift ;;
         -h|--help) usage 0 ;;
         *) echo "Unbekannte Option: $1" >&2; usage 2 ;;
     esac
@@ -75,4 +78,10 @@ args=(--disc "$DISC" --renderer "$RENDERER" --input-script "$(realpath "$SCRIPT"
 ( cd "$INST" && SDL_AUDIODRIVER=dummy PSX_INTERNAL_RESOLUTION=${PSX_INTERNAL_RESOLUTION:-1x} \
     "./$(basename "$EXE")" "${args[@]}" ) > "$OUT/log.txt" 2>&1 || {
     echo "Fehler: Lauf fehlgeschlagen, siehe $OUT/log.txt" >&2; exit 1; }
+if [ "$REPORT" -eq 1 ]; then
+    mkdir -p "$OUT/run"
+    for f in psx_last_run_report.json overlay_captures.json; do
+        [ -e "$INST/$f" ] && cp "$INST/$f" "$OUT/run/"
+    done
+fi
 grep "capture: done" "$OUT/log.txt"
