@@ -16,6 +16,8 @@
 #
 # Ablauf je Spiel und Testskript (games/<spiel>/tests/race100.txt, dazu
 # race4.txt mit 4 Spielern am Multitap, falls vorhanden): tools/capture_test.sh,
+# Frames 3000 bis 6600 (race4 bis 7100) oder laut Zeile "# smoke: from=N to=N"
+# im Skript,
 # Software- und OpenGL-Renderer, Bilder alle 50 Frames + WAV. Verglichen
 # werden SHA-256-Summen. Spiele ohne Disc werden übersprungen.
 # Exit-Codes: 0 bestanden, 1 Abweichung oder LaufFehler, 2 Aufruffehler.
@@ -54,12 +56,16 @@ for game in itf1996 itf2000; do
     tag=$([ "$test" = race100 ] && echo smoke || echo "smoke-$test")
     # race4 läuft bis zur Ergebnistafel (Zeiten aller vier Spieler).
     to=$([ "$test" = race4 ] && echo 7100 || echo 6600)
+    from=3000
+    # Ein Skript kann sein Fenster selbst angeben: "# smoke: from=N to=N".
+    range=$(sed -n 's/^# smoke: from=\([0-9]*\) to=\([0-9]*\).*/\1 \2/p' "$script" | head -1)
+    [ -n "$range" ] && read -r from to <<< "$range"
     for renderer in software opengl; do
         out="$WORK/$game-$test-$renderer"
         echo "== $game/$test/$renderer: Lauf"
         "$ROOT/tools/capture_test.sh" "$game" "$disc" "$script" "$out" \
             --build "$ROOT/games/$game/build-$BUILD" --renderer "$renderer" \
-            --from 3000 --to "$to" --every 50 --wav >/dev/null || { rc=1; continue; }
+            --from "$from" --to "$to" --every 50 --wav >/dev/null || { rc=1; continue; }
         sums="$WORK/$game-$test-$renderer.sha256"
         ( cd "$out" && sha256sum frame_*.png audio.wav ) > "$sums"
         ref="$ref_dir/$tag-$renderer.sha256"
