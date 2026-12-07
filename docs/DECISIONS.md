@@ -85,3 +85,14 @@ Am 2026-12-06 vom Nutzer so gewählt (Phase 5).
 - **Grund:** ITF 2 läuft in beiden Modi. Im Analogmodus wertet es nur den linken Stick aus, und zwar als Steuerkreuz in den Menüs; kein Event liest Stick-Werte (docs/NOTES.md, „Eingabearten ITF 2“). Anders als bei ITF 1 gibt es also keinen Grund, einen Modus zu erzwingen. Der Nutzer will die Wahl den Spielern lassen.
 - **Nachtrag 2026-12-07:** Die Vibration läuft auch im digitalen Modus (docs/NOTES.md, „Vibration ITF 2“). Die Voreinstellung bleibt `"digital"`.
 - **Verworfen:** `lock_mode = true` mit `"analog"` (DualShock fest), `lock_mode = true` mit `"digital"` wie bei ITF 1.
+
+### 2026-12-07 · GL-Renderer: 5 Bit in VRAM und Anzeige
+- **Entscheidung:** Der OpenGL-Renderer schneidet nicht geditherte Farben auf 5 Bit ab (`PSX_GL_QUANTIZE_UNDITHERED` Standard 1 statt 3) und zeigt die 15-Bit-VRAM-Fläche nur mit ihren 5 Bit pro Kanal an (Rundung je Texel vor dem Ausgabefilter). Gilt bei eingeschaltetem Dithering; ohne Dithering bleibt Echtfarbe. Ersetzt Entscheidung 1 vom 2026-12-06 (Abrundung auf 8-Bit-Schritte).
+- **Grund:** Halbtransparente Flächen mischten 8-Bit-Zwischenwerte, die jede GPU anders rundet (ITF 2 auf dem Pad: 8 Bilder außerhalb der Toleranz). Die PS1 speichert und zeigt 5 Bit; mit beidem rechnen Radeon, llvmpipe und Adreno bis auf Interpolations- und Kantenpixel gleich. Nur eins von beiden reichte nicht (gemessen).
+- **Folge:** Rauchtest- und Gerätetest-Referenzen neu. Die Ergebnistafel von ITF 1 wird dunkler (Phase 6c); Vergleich mit DuckStation steht aus.
+- **Verworfen:** nur Anzeige runden (1 222 statt 186 Pixel Rest), nur VRAM (Mischfaktor 128/255 hinterlässt sichtbare 8-Bit-Reste), größere Toleranz.
+
+### 2026-12-07 · Gerätetest: bis zu 64 Pixel mit mehr als ±1 je Bild
+- **Entscheidung:** `tools/android/compare_frames.py` erlaubt je Bild höchstens 64 statt 32 Pixel mit mehr als ±1 (weiter höchstens 400 abweichende Pixel insgesamt, Ton bitgleich).
+- **Grund:** Nach der 5-Bit-Rundung bleiben nur Kanten- und Interpolationspixel. Beim einzoomenden „100m“ in ITF 2 sind es 58 bzw. 55 Pixel (±8) in zwei Bildern, auf Pad und llvmpipe identisch. Beheben ließe sich das nur mit eigener Ganzzahl-Interpolation im Shader.
+- **Verworfen:** Primitiv weiter untersuchen (dritter Ansatz, großer Umbau für 2 Bilder).
