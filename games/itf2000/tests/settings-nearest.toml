@@ -1,0 +1,26 @@
+# Testvorlage wie settings.toml, aber ohne weiche Skalierung (Ausgabe mit
+# GL_NEAREST). Für GPU-Vergleiche: der bilineare Ausgabefilter rundet je GPU
+# anders (docs/NOTES.md, „Xiaomi Pad 6“). Aufruf: --settings <diese Datei>.
+# tools/capture_test.sh legt sie in eine frische Testinstallation, damit
+# Läufe unabhängig vom eigenen Spielstand sind (leere Karten unter mc/).
+settings_format = 2
+
+[memcard]
+dir     = "mc"
+card1   = "mc/card1.mcd"
+card2   = "mc/card2.mcd"
+enable1 = true
+enable2 = true
+
+[controller]
+p1_device = "keyboard"
+p1_mode   = "digital"
+p2_device = "none"
+p3_device = "none"
+p4_device = "none"
+p5_device = "none"
+# ITF 2 erkennt das Pad am emulierten Multitap derzeit nicht (docs/NOTES.md, Phase 7).
+multitap  = false
+
+[video]
+antialiasing = false

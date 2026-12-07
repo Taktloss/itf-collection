@@ -19,7 +19,7 @@ import numpy as np
 from PIL import Image
 
 MAX_PIXELS = 400   # ca. 0,5 % von 320×240
-MAX_BIG = 32
+MAX_BIG = 64   # Kanten- und Interpolationspixel (docs/DECISIONS.md, 2026-12-07)
 
 
 def sha(path):
