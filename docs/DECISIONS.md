@@ -79,3 +79,9 @@ Am 2026-12-06 vom Nutzer so gewählt (Phase 5).
 - **Entscheidung:** Die switch-Erkennung von psxrecomp akzeptiert zusätzlich `sltiu; beq; <Delay-Befehl>; lui; addiu; sll` (Delay-Befehl ohne Sprung, schreibt weder Index, Guard noch Basis). Geändert in `recompiler/src/function_analysis.cpp` und `tools/compile_overlays.py`, die gleichlaufen müssen; Tests in beiden. Committet auf unserem psxrecomp-Branch, im Collection-Repo getrennt als Submodul-Hebung.
 - **Grund:** In den ITF-2-Modulen SBOARD, JAVELIN und LONGJUMP blieben fünf Tabellen unaufgelöst, 7 Fallziele liefen im Interpreter. Die verallgemeinerte Erkennung behebt die Ursache für alle Spiele und Module, auch für Tabellen, die im Testlauf nicht erreicht wurden.
 - **Verworfen:** Die 7 Adressen als `dispatch_entries` ins AOT-Profil von ITF 2 eintragen (behandelt nur das Symptom, andere Tabellen derselben Form bleiben unerkannt).
+
+### 2026-12-07 · ITF 2: Pad-Modus wählbar lassen
+- **Entscheidung:** `games/itf2000/game.toml` bekommt kein `lock_mode`. Im Launcher bleibt die Auswahl zwischen Analog und D-Pad sichtbar. Voreinstellung bleibt `default_mode = "digital"` (von ITF 1 übernommen).
+- **Grund:** ITF 2 läuft in beiden Modi. Im Analogmodus wertet es nur den linken Stick aus, und zwar als Steuerkreuz in den Menüs; kein Event liest Stick-Werte (docs/NOTES.md, „Eingabearten ITF 2“). Anders als bei ITF 1 gibt es also keinen Grund, einen Modus zu erzwingen. Der Nutzer will die Wahl den Spielern lassen.
+- **Offen:** Ob die Vibration auch im digitalen Modus läuft, wird beim Rumble-Punkt geprüft. Danach eventuell Voreinstellung auf `"analog"` ändern.
+- **Verworfen:** `lock_mode = true` mit `"analog"` (DualShock fest), `lock_mode = true` mit `"digital"` wie bei ITF 1.

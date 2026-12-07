@@ -459,3 +459,26 @@ Die sieben Modul-Adressen sind Ziele von switch-Sprungtabellen in fünf Tabellen
 - `tools/smoke_test.sh` liest das Frame-Fenster jetzt aus der Skriptzeile `# smoke: from=N to=N` (ITF 2: 2600–8400). Ohne diese Zeile bleibt es bei 3000–6600 (race4: 7100), ITF 1 ist unverändert.
 - Referenz aufgenommen (Release-Build, Software und OpenGL, je 118 Dateien: Bilder alle 50 Frames plus WAV), danach zweimal bestanden.
 - Beobachtung: Dev- und Release-Build liefern bei gleichem Skript nicht dieselben Bilder pro Frame (das Intro liegt im Release etwas verschoben). Jeder Build für sich ist deterministisch. Die Referenz gilt nur für Release, wie bei ITF 1. Ursache noch nicht untersucht.
+
+### Eingabearten ITF 2
+Erfasst über die CONFIGURATION-Seite vor jedem Event (Arcade, P1; Spiel für jedes Event frisch gestartet). Jede Aktion hat zwei gleichwertige Tasten. ○/□ entspricht RUN1/RUN2, △/× entspricht JUMP1/JUMP2 aus OPTION → KEY.
+
+| Event | Belegung |
+|---|---|
+| 100 m | RUN ○□ (hämmern), FINISH △× |
+| Weitsprung | RUN ○□, JUMP △×, LANDING △× |
+| Stabhochsprung | RUN ○□, JUMP △×, RELEASE △× |
+| Hammerwurf | TURN ○□, THROW △× |
+| Speerwurf | RUN ○□, THROW △× |
+| Gewichtheben | CLEAN ○□, TIMING △×, JERK ○□ |
+| Turmspringen (SPRINGBOARD) | TAKE OFF △×, FLIGHT ○□, ENTRY △× |
+| 50 m Freistil | SWIM ○□, FINISH △× |
+| Pferdsprung | JUMP ○×, COMMAND ○× / △□ (Tastenpaare) |
+| 1 km Zeitfahren | PEDAL ○□, FINISH △× |
+| Bahnsprint (Rad) | PEDAL ○□, UP △, DOWN ×, FINISH △× |
+| Kanu | PADDLE ○□, FINISH △× |
+
+- Neu gegenüber ITF 1 sind reine Timing-Aktionen (TIMING beim Gewichtheben, FLIGHT/ENTRY beim Turmspringen, COMMAND beim Pferdsprung) und Einzeltasten mit Richtung (Bahnsprint UP/DOWN). Kein Event nutzt das Steuerkreuz.
+- **Analog-Stick:** Die Pad-Auswertung (`0x8003C17C`) nimmt bei Analog-IDs (außer 0x53) die Bytes LX/LY in den Spieler-Eintrag (+0x2C/+0x2D) und macht daraus Steuerkreuz-Bits, erst bei starkem Ausschlag (< 0x1A bzw. ≥ 0xE7, etwa 80 %). Der rechte Stick wird nicht ausgewertet. Kein Event-Modul liest die Stick-Bytes direkt (Scan aller Module nach Lesezugriffen auf +0x2C/+0x2D und die absoluten Adressen; die Treffer bei `0x7F60` sind Sinustabellen). Laufzeittest: Stick nach unten bewegt den Cursor im OPTION-Menü um einen Eintrag.
+- Folgerung: Analogmodus bringt im Spiel nichts außer Menünavigation per Stick. Er stört aber auch nicht, anders als bei ITF 1 (ITF 1 ignoriert Pads im Analogmodus). Jede Konfigurationsseite und OPTION haben einen Punkt VIBRATION, ITF 2 nutzt also den DualShock-Motor.
+- Werkzeug: Stick-Achsen lassen sich per Debug-Server setzen (`set_input` mit `pad_type` 1 und `lx`/`ly`/`rx`/`ry`).
