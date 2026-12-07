@@ -258,6 +258,7 @@ Achtung: Android ist realistisch der Teil, der am längsten dauert. Lieber Linux
 3. Overlays erfassen (Phase 3). Das Spiel hat mehr Events, darunter Gewichtheben, Radfahren und Kanu. Anders als Spiel 1 liegen fast alle Daten im Container `VX161_E.BIN`, dort zuerst nach Code suchen.
 4. Neue Eingabearten prüfen: Manche Events nutzen Timing statt Hämmern, eventuell auch Analog-Sticks (DualShock-Support ist vorhanden).
 5. Vibration (DualShock) auf SDL-Rumble abbilden.
+   **Ist (2026-12-07):** Die psxrecomp-Runtime macht das schon (`update_controller_rumble` → `SDL_GameControllerRumble`). ITF 2 steuert die Motoren im digitalen wie im Analogmodus an. Kein eigener Code nötig. Am echten Gamepad unter Linux bestätigt, Android steht aus (docs/NOTES.md).
 6. Plattform-Builds wie Phase 6, diesmal mit der fertigen Android-Hülle.
 
 ### Phase 7b – Collection fertigstellen

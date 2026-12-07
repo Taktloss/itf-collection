@@ -83,5 +83,5 @@ Am 2026-12-06 vom Nutzer so gewählt (Phase 5).
 ### 2026-12-07 · ITF 2: Pad-Modus wählbar lassen
 - **Entscheidung:** `games/itf2000/game.toml` bekommt kein `lock_mode`. Im Launcher bleibt die Auswahl zwischen Analog und D-Pad sichtbar. Voreinstellung bleibt `default_mode = "digital"` (von ITF 1 übernommen).
 - **Grund:** ITF 2 läuft in beiden Modi. Im Analogmodus wertet es nur den linken Stick aus, und zwar als Steuerkreuz in den Menüs; kein Event liest Stick-Werte (docs/NOTES.md, „Eingabearten ITF 2“). Anders als bei ITF 1 gibt es also keinen Grund, einen Modus zu erzwingen. Der Nutzer will die Wahl den Spielern lassen.
-- **Offen:** Ob die Vibration auch im digitalen Modus läuft, wird beim Rumble-Punkt geprüft. Danach eventuell Voreinstellung auf `"analog"` ändern.
+- **Nachtrag 2026-12-07:** Die Vibration läuft auch im digitalen Modus (docs/NOTES.md, „Vibration ITF 2“). Die Voreinstellung bleibt `"digital"`.
 - **Verworfen:** `lock_mode = true` mit `"analog"` (DualShock fest), `lock_mode = true` mit `"digital"` wie bei ITF 1.
