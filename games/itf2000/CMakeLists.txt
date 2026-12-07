@@ -73,6 +73,16 @@ psxrecomp_add_game_runtime(psx-runtime
     # CODEGEN_SETUP_SOURCES — add with recomp-ui / wizard later
 )
 
+# MinGW-LTO bricht an der Overlay-Verteilerdatei ab (rund 37 000 statische
+# Tabellen in einer Datei: „lto1: two or more sections for
+# .gnu.lto_psx_ov_static_ranges_…“). Nur diese Datei ohne LTO übersetzen,
+# der Rest bleibt mit LTO (docs/NOTES.md, Phase 7).
+if(MINGW)
+    set_source_files_properties(
+        "${CMAKE_CURRENT_SOURCE_DIR}/generated/overlays_static.c"
+        PROPERTIES COMPILE_OPTIONS "-fno-lto")
+endif()
+
 # Stage runtime configs next to the exe for direct build/ launches. Only copy
 # files that exist — never fail POST_BUILD when game_options.toml is absent.
 foreach(_PSX_RUNTIME_CONFIG game.toml game_options.toml)
