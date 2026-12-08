@@ -29,8 +29,8 @@
 | 5 | Input: Hämmern ohne Verluste, Multitap 4 Spieler (vorhanden, konfigurieren + prüfen) | [x] (Pulsdehnung als Option, Pads fest digital, DuckStation-Vergleich und 4 echte Pads offen) |
 | 6a/6b | Linux + Windows | [x] (Ordner-Pakete und AppImage, Windows per MinGW, unter Wine bitgleich, echter Windows-Test offen, wartet auf OK) |
 | 6c | Android | [x] (Xiaomi Pad 6: GLES 3, Touch mit Editor, Gamepad, eigener Schlüssel; Pixel 9 und Emulator-Bildfehler offen, wartet auf OK) |
-| 7 | Spiel 2 | [ ] |
-| 7b | Collection fertig | [ ] |
+| 7 | Spiel 2 | [x] (alle Events nativ, Gerätetest Pad bestanden) |
+| 7b | Collection fertig | [x] (Direktstart, gemeinsame Einstellungen, Collection-Test; Ton/Gamepad beim Wechsel offen) |
 | 8 | Grafikverbesserungen (FSR usw.) | [ ] |
 | 9 | Setup-Assistent | [ ] |
 | 10 | Sonstiges | [ ] |
@@ -310,6 +310,8 @@ PS1-Szene → [interne Auflösung ×N] → [Geometrie/Texturen] → Ausgabe-Puff
 **8.5 Presets**
 - *Original* (1×, Nearest, Dithering an), *Scharf* (4×, Geometriekorrektur, FSR aus), *Leistung/Handy* (1–2× + FSR 1 + RCAS), *Retro* (1× + CRT-Shader).
 - Auf Android automatisch *Leistung/Handy* vorschlagen.
+
+**Ist nach Entscheidung 2026-12-08 (docs/DECISIONS.md):** Optionen im recomp-ui-Spielmenü statt im Collection-Launcher, für beide Spiele gemeinsam (kein Überschreiben pro Spiel), Vulkan ohne Post-Effekte (Kriterium gilt für OpenGL und GLES).
 
 **Fertig, wenn:** jede Option im Launcher umschaltbar ist, ohne dass das Spiel neu gestartet werden muss (außer interne Auflösung), und Vulkan, OpenGL und GLES dasselbe Bild liefern.
 

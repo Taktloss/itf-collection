@@ -51,6 +51,13 @@ if(NOT IS_DIRECTORY "${PSX_PRELOADED_MODS}")
     set(PSX_PRELOADED_MODS "NONE")
 endif()
 
+# Projektcode im Spiel: Touch-Tasten (eingebautes Mod-Plugin itf.touch) und,
+# mit recomp-ui, das große Spielmenü auch für eine Disc (shared/menu).
+set(ITF_EXTRAS "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/input/touch/itf_touch.c")
+if(ITF_WITH_RECOMP_UI)
+    list(APPEND ITF_EXTRAS "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/menu/itf_game_menu.c")
+endif()
+
 psxrecomp_add_game_runtime(psx-runtime
     PRELOADED_MODS_DIR "${PSX_PRELOADED_MODS}"
     # ENABLE_NETPLAY_IF_PRESENT
@@ -65,8 +72,8 @@ psxrecomp_add_game_runtime(psx-runtime
     # und NIE committet (CLAUDE.md, abweichend vom Upstream-Template).
     GEN_MARKER "generated/SLES_003.33_dispatch.c"
     GEN_FULL_GLOB "generated/SLES_003.33_full_*.c"
-    # Touch-Tasten (eingebautes Mod-Plugin itf.touch, mods/preloaded/packages/itf.input.touch)
-    EXTRAS_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/input/touch/itf_touch.c"
+    # Touch-Tasten (Mod-Plugin itf.touch, mods/preloaded/packages/itf.input.touch), Spielmenü
+    EXTRAS_SOURCES ${ITF_EXTRAS}
     # CODEGEN_SETUP_SOURCES — add with recomp-ui / wizard later
 )
 
