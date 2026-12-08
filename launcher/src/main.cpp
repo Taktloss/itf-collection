@@ -7,6 +7,7 @@
 // Aufruf: itf-collection [--games-dir <ordner>] [--games-root <ordner>]
 //                        [--hidden] [--shot <png>]
 //                        [--autostart <id>[,<id>...]] [--quit-after-game]
+//                        [--config-dir <ordner>]
 //   --games-dir    Ordner mit <id>/<exe>, wird zuerst durchsucht (AppImage:
 //                  beschreibbarer Datenordner, siehe tools/appimage/AppRun)
 //   --games-root   Ordner mit <id>/build-release|build-dev/<exe>
@@ -16,10 +17,15 @@
 //   --autostart    Spiel <id> sofort starten; mit Liste nacheinander, dazwischen
 //                  das Menü (Wechsel-Test). Danach beenden. (Tests)
 //   --quit-after-game  nach dem Ende des Spiels beenden (Tests)
+//   --config-dir   Ordner der gemeinsamen Einstellungen (Standard: neben
+//                  dem --games-dir-Ordner, sonst <exe-ordner>/config)
 // Ist nur ein Spiel installiert, startet es ohne Menü direkt.
+// Vor jedem Start bekommt das Spiel die gemeinsamen Einstellungen, nach dem
+// Ende wandern seine Änderungen daran zurück (shared_settings.h).
 //   -- <args...>   alles danach wird an das Spiel durchgereicht, {id} wird
 //                  durch die Spiel-ID ersetzt (Tests)
 #include "games.h"
+#include "shared_settings.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
@@ -49,6 +55,7 @@ struct Options {
     std::string games_root;
     std::string shot_path;
     std::string autostart;
+    std::string config_dir;
     bool hidden = false;
     bool quit_after_game = false;
     std::vector<std::string> game_args;  // nach "--"
@@ -151,6 +158,7 @@ Options parse_args(int argc, char** argv) {
         else if (a == "--games-root") next(o.games_root);
         else if (a == "--shot") next(o.shot_path);
         else if (a == "--autostart") next(o.autostart);
+        else if (a == "--config-dir") next(o.config_dir);
         else if (a == "--hidden") o.hidden = true;
         else if (a == "--quit-after-game") o.quit_after_game = true;
         else SDL_Log("itf-collection: unbekannte Option %s", a.c_str());
@@ -186,6 +194,11 @@ int main(int argc, char** argv) {
     }
     const std::string base_dir = SDL_GetBasePath() ? SDL_GetBasePath() : "./";
     if (opt.games_root.empty()) opt.games_root = base_dir + "../../games";
+    // Gemeinsame Einstellungen gehören in einen beschreibbaren Ordner: beim
+    // AppImage neben die Spielordner (--games-dir), sonst neben den Launcher.
+    if (opt.config_dir.empty())
+        opt.config_dir = opt.games_dir.empty() ? base_dir + "config" : opt.games_dir + "/../config";
+    if (opt.config_dir.back() != '/') opt.config_dir += '/';
 
     std::vector<GameEntry> games;
     for (int i = 0; i < kGameCount; i++) {
@@ -342,7 +355,9 @@ int main(int argc, char** argv) {
             for (auto& a : args)
                 for (size_t p; (p = a.find("{id}")) != std::string::npos;)
                     a.replace(p, 4, games[pending_launch].meta->id);
+            shared_settings_apply(opt.config_dir, games[pending_launch].exe_dir);
             run_game(games[pending_launch], window, args, &quit);
+            shared_settings_collect(opt.config_dir, games[pending_launch].exe_dir);
             pending_launch = -1;
             const bool queue_done = !queue.empty() && queue_pos >= (int)queue.size();
             if (quit || opt.quit_after_game || queue_done) running = false;

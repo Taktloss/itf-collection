@@ -18,6 +18,7 @@ find_package(OpenGL REQUIRED)
 
 add_executable(itf-collection
     src/main.cpp
+    src/shared_settings.cpp
     ${RUI_THIRD}/imgui/imgui.cpp
     ${RUI_THIRD}/imgui/imgui_draw.cpp
     ${RUI_THIRD}/imgui/imgui_tables.cpp

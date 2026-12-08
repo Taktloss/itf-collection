@@ -28,6 +28,8 @@ public abstract class GameActivity extends SDLActivity {
         final Games.Game g = game();
         try {
             GameData.syncAssets(this, g.id);
+            // Gemeinsame Einstellungen beider Spiele (SharedSettings).
+            SharedSettings.prepare(this, g.id);
             File dir = GameData.dataDir(this, g.id);
             // Anker der Runtime für game.toml, BIOS, Einstellungen und
             // Spielstände (runtime/src/main.cpp, exe_dir_from_argv).
