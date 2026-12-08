@@ -50,6 +50,13 @@ overlay_region_floor = "0xB0000"
 renderer = "opengl"
 aspect_ratio = "4:3"
 
+# Widescreen ist ein Mod (itf.enhancement.widescreen, standardmäßig aus).
+# Diese Einträge wirken nur bei aktivem Mod; bei 4:3 bleibt alles gleich.
+[widescreen]
+# Bilder mit GTE-Geometrie gelten als Spielszene (breit), reine 2D-Bilder
+# (Menüs, Titel) bleiben 4:3 mit Rändern.
+gte_game_mode = true
+
 [controller]
 default_mode = "digital"
 # Ohne Multitap ab Werk: Mit emuliertem Multitap reagiert ITF 2 im Titelmenü

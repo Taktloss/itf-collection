@@ -13,6 +13,13 @@
 #include <SDL3/SDL_log.h>
 #include <string.h>
 
+/* ITF_WS_GAME setzt das CMakeLists.txt des Spiels (1996 = ITF 1, 2000 =
+ * ITF 2). Die Haken unten gelten nur für das jeweilige EXE. */
+#if !defined(ITF_WS_GAME) || (ITF_WS_GAME != 1996 && ITF_WS_GAME != 2000)
+#error "ITF_WS_GAME muss 1996 oder 2000 sein"
+#endif
+
+#if ITF_WS_GAME == 1996
 /* SLES-00333: Unter jede Rennszene legt das Spiel eine flache Bodenfläche
  * (GP0 0x28) von genau 512 Pixeln Breite. 0x80054720 hängt sie per
  * `jal 0x8006EA4C` in die Ordnungstabelle; das Paket liegt bei
@@ -28,6 +35,7 @@ static void widescreen_tag_background(struct CPUState* cpu, uint32_t address) {
     (void)address;
     gpu_ws_tag_background_prim(cpu->gpr[5] + cpu->gpr[2]);
 }
+#endif
 
 /* Option "aspect" des Features (manifest.toml): "16:9" (Standard), "16:10"
  * oder "auto" (passt sich dem Fenster an, höchstens 16:9). Unbekannte oder
@@ -57,7 +65,9 @@ static void widescreen_activate(void) {
 
 PSX_MOD_CONSTRUCTOR(itf_register_widescreen_plugin) {
     (void)psx_mod_register_activation_plugin("itf.widescreen", widescreen_activate);
+#if ITF_WS_GAME == 1996
     (void)psx_mod_register_instruction_plugin("itf.widescreen", ITF1_BACKGROUND_ADDPRIM,
                                               ITF1_BACKGROUND_ADDPRIM_WORD,
                                               widescreen_tag_background);
+#endif
 }

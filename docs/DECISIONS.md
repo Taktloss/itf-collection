@@ -149,6 +149,11 @@ Am 2026-12-06 vom Nutzer so gewählt (Phase 5).
 - **Grund:** 16:10-Bildschirme (u. a. das Testtablet) sollen ohne Ränder laufen. Die Automatik deckt beliebige Fenster ab, die festen Werte bleiben für reproduzierbare Darstellung.
 - **Verworfen:** nur 16:9/16:10 ohne Automatik; immer automatisch ohne Auswahl.
 
+### 2026-12-08 · Widescreen: ein Plugin für beide Spiele
+- **Entscheidung:** ITF 2 bekommt dasselbe Paket `itf.enhancement.widescreen` (eigenes Manifest mit Ziel SLES-02448). Der Plugin-Quelltext `shared/video/itf_widescreen.c` wird je Spiel mit `ITF_WS_GAME=1996` bzw. `2000` gebaut; spielspezifische Haken (bei ITF 1 der Hintergrund-Haken) stehen hinter dieser Definition.
+- **Grund:** Optionen und Verhalten sollen in beiden Spielen gleich sein, ohne doppelten Code. Jedes Modul enthält nur seinen eigenen Haken, kein Spiel setzt das andere voraus.
+- **Verworfen:** zwei getrennte Quelldateien; Erkennung des Spiels zur Laufzeit.
+
 ### 2026-12-08 · Neuer psxrecomp-Schlüssel `clip_width_load_sites`
 - **Entscheidung:** psxrecomp bekommt den Cull-Schlüssel `[widescreen.cull] clip_width_load_sites` (mit `clip_width`). Eine geladene volle, mittig liegende Bildbreite `W` wird im breiten Modus zu `W + 2·Rand`. ITF 1 nutzt ihn an den zwei Stellen, an denen die Modellzeichner die Breite 512 für die Unterteilung der Bahn laden. Die Änderung liegt als eigener Commit im psxrecomp-Submodul.
 - **Grund:** Die Unterteilung prüft `Bildmitte ± Breite/2`. `clip_edge_x_load_sites` macht aus `W` nur `W + m` und kennt nur eine Breite (256 für die Tribünen). Den Spielwert 0x800DB284 selbst zu ändern hat im Test Nebenwirkungen gezeigt (weiße Läufer).

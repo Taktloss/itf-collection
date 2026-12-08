@@ -631,3 +631,15 @@ Frische Kopie des Linux-Pakets, Spiele mit Testvorlage, disc.cfg und leeren Memo
   - 100 m in 16:10 (768×480, `tests/mods_widescreen_1610.toml`): Ränder sauber, Zeit gleich. Automatik bei 768×480 ergibt pixelgleich dasselbe Bild wie 16:10 fest. 16:9 unverändert.
   - Nicht geprüft: die Anzeige der Auswahl in der Mods-Liste des Spiel-Launchers (nur per Hand bedienbar).
 
+
+### Phase 8 – Widescreen ITF 2 (2026-12-08)
+- **Umsetzung:** Dasselbe Mod-Paket `itf.enhancement.widescreen` (Ziel SLES-02448) mit Option `aspect` (16:9, 16:10, Automatisch). Das Plugin `shared/video/itf_widescreen.c` wird je Spiel mit `ITF_WS_GAME=1996|2000` gebaut; den Hintergrund-Haken 0x80054720 gibt es nur für ITF 1. ITF 2 braucht in `game.toml` nur `[widescreen] gte_game_mode = true`, keine Cull-Anpassungen.
+- **Navigation Challenge-Modus** (Testskripte nur im Scratchpad): Titel DOWN (1700) → CHALLENGE START (1760) → Land START (1960) → Name X (2160), START (2360) → Event-Auswahl ab etwa Bild 2650. Die Liste ist ringförmig: 100 m, Weitsprung, Stabhochsprung, Hammer, Speer, Gewichtheben, Kunstspringen, 50 m Freistil, Pferdsprung, 1 km Zeitfahren, Sprint (Rad), Kanu. Je Event n-mal DOWN ab 2920, X bei 3200, Konfiguration START bei 3700, 3D-Szene ab etwa Bild 3850.
+- **Ergebnis 16:9, alle 12 Events** (Bilder 3100–8200 alle 150): Randstreifen auf reines Schwarz (Löschfarbe) geprüft. Die Prüfung „fast schwarz“ schlägt in dunklen Hallen (Gewichtheben, Pferdsprung) und Schatten fälschlich an. In keiner Spielszene fehlt etwas, außer beim Kanu.
+- **Kanu, offen:** Etwa ab Bild 6550 endet die Uferkulisse (Wald, Startsteg) rechts rund 50 Pixel vor dem Bildrand; dahinter Himmel und Wasserfarbe.
+  - Ursache: Objekt-Sichtbarkeitstest 0x8001B360 (EXE, gilt für alle Events), aufgerufen aus der Objektschleife 0x8001B0AC. Seitliche Frustum-Ebenen mit fest eingebauter halber Breite 256: `|H·x ∓ 256·z|` (`sll 8` bei 0x8001B3CC) gegen `r·√(H² + 256²)` (`lui 1` bei 0x8001B398). Ist ein Objekt verworfen, setzt die Schleife Bit 31 im Objektwort; gelesen wird das Bit nur dort (jedes Bild neu gelöscht).
+  - Verworfen: die Himmelskuppel im Kanu-Overlay (0x800B4B4C, Tabelle 0x800C64B0) verbreitert, ohne Wirkung; sie ist es nicht.
+  - Verworfen: `[[widescreen.cull.keep]]` für beide `slt` (0x8001B3DC rechts, 0x8001B3EC links, Wort 0x0045102A). Die Kulisse ist dann vollständig und die Zeiten gleich, aber Objekte seitlich neben der Kamera werden mitgezeichnet und ragen falsch projiziert ins Bild (Sprint: blaues Band, Zeitfahren: dunkles Band, Hammer: helles Rechteck). Zurückgenommen.
+  - Sauber ginge es nur mit einer geweiteten Ebene (256 → 256 + Rand an beiden Stellen). Dafür hat psxrecomp keinen Schlüssel.
+- **16:10:** 100 m, Hammer, Kanu in 768×480 sauber, Log „itf_widescreen: 16:10 aktiv“.
+- **ITF 1 nach dem Umbau** (`ITF_WS_GAME=1996`): Bilder 5100/6000 der 100 m ohne schwarze Ränder, Hintergrund-Haken wirkt weiter.

@@ -56,6 +56,8 @@ endif()
 set(ITF_EXTRAS "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/input/touch/itf_touch.c")
 # Widescreen (Mod-Plugin itf.widescreen, experimentell, standardmäßig aus).
 list(APPEND ITF_EXTRAS "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/video/itf_widescreen.c")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../../shared/video/itf_widescreen.c"
+    PROPERTIES COMPILE_DEFINITIONS ITF_WS_GAME=1996)
 if(ITF_WITH_RECOMP_UI)
     list(APPEND ITF_EXTRAS "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/menu/itf_game_menu.c")
 endif()
