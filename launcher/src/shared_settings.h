@@ -25,3 +25,8 @@ std::string shared_settings_merge(const std::string& game_toml,
 // ein Spiel startet trotzdem.
 void shared_settings_apply(const std::string& config_dir, const std::string& game_dir);
 void shared_settings_collect(const std::string& config_dir, const std::string& game_dir);
+// Die gemeinsame settings.toml; fehlt sie noch, die gemeinsamen Teile aus der
+// settings.toml von game_dir (leer, wenn es beide nicht gibt).
+std::string shared_settings_load(const std::string& config_dir, const std::string& game_dir);
+// Schreibt die gemeinsame settings.toml (Grafik-Preset im Launcher).
+bool shared_settings_store(const std::string& config_dir, const std::string& text);

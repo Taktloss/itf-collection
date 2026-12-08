@@ -25,6 +25,7 @@
 //   -- <args...>   alles danach wird an das Spiel durchgereicht, {id} wird
 //                  durch die Spiel-ID ersetzt (Tests)
 #include "games.h"
+#include "graphics_presets.h"
 #include "shared_settings.h"
 
 #include <SDL3/SDL.h>
@@ -136,6 +137,41 @@ int run_game(const GameEntry& g, SDL_Window* window,
     return code;
 }
 
+// Grafik-Presets aus dem Ordner des ersten installierten Spiels (die Datei
+// liegt neben jeder Spiel-EXE, beide gleich). Ohne Datei keine Auswahl.
+struct PresetState {
+    std::vector<LauncherPreset> presets;
+    std::string game_dir;  // Quelle der Einstellungen, solange es keine gemeinsamen gibt
+    int current = -1;      // -1 = eigene Einstellungen
+};
+
+void presets_load(PresetState& ps, const std::vector<GameEntry>& games) {
+    for (const auto& g : games) {
+        if (g.exe_path.empty()) continue;
+        ps.game_dir = g.exe_dir;
+        size_t size = 0;
+        void* data = SDL_LoadFile((g.exe_dir + "graphics_presets.toml").c_str(), &size);
+        if (!data) break;
+        std::string error;
+        ps.presets = graphics_presets_parse(std::string((const char*)data, size), &error);
+        SDL_free(data);
+        if (!error.empty()) SDL_Log("itf-collection: graphics_presets.toml: %s", error.c_str());
+        break;
+    }
+}
+
+void presets_refresh(PresetState& ps, const std::string& config_dir) {
+    ps.current = graphics_presets_match(ps.presets, shared_settings_load(config_dir, ps.game_dir));
+}
+
+void presets_choose(PresetState& ps, const std::string& config_dir, int index) {
+    const std::string now = shared_settings_load(config_dir, ps.game_dir);
+    if (shared_settings_store(config_dir, graphics_presets_apply(now, ps.presets[index]))) {
+        SDL_Log("itf-collection: Grafik-Preset %s", ps.presets[index].name.c_str());
+        ps.current = index;
+    }
+}
+
 bool write_shot(SDL_Window* window, const std::string& path) {
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(window, &w, &h);
@@ -244,6 +280,10 @@ int main(int argc, char** argv) {
     for (int i = 0; i < (int)games.size(); i++)
         if (!games[i].exe_path.empty()) { selected = i; break; }
 
+    PresetState presets;
+    presets_load(presets, games);
+    presets_refresh(presets, opt.config_dir);
+
     int frame = 0;
     bool running = true;
     int pending_launch = -1;
@@ -318,6 +358,27 @@ int main(int argc, char** argv) {
             ImGui::PopID();
         }
 
+        if (!presets.presets.empty()) {
+            ImGui::Spacing();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted("Grafik");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(260 * scale);
+            const char* shown = presets.current >= 0
+                ? presets.presets[presets.current].label.c_str() : "Eigene";
+            if (ImGui::BeginCombo("##preset", shown)) {
+                for (int i = 0; i < (int)presets.presets.size(); i++) {
+                    ImGui::PushID(i);
+                    if (ImGui::Selectable(presets.presets[i].label.c_str(), presets.current == i))
+                        presets_choose(presets, opt.config_dir, i);
+                    ImGui::PopID();
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::SameLine();
+            ImGui::TextDisabled("Feineinstellung im Spielmenü");
+        }
+
         ImGui::Spacing();
         const bool can_play = selected >= 0 && !games[selected].exe_path.empty();
         ImGui::BeginDisabled(!can_play);
@@ -358,6 +419,7 @@ int main(int argc, char** argv) {
             shared_settings_apply(opt.config_dir, games[pending_launch].exe_dir);
             run_game(games[pending_launch], window, args, &quit);
             shared_settings_collect(opt.config_dir, games[pending_launch].exe_dir);
+            presets_refresh(presets, opt.config_dir);  // im Spiel geändert?
             pending_launch = -1;
             const bool queue_done = !queue.empty() && queue_pos >= (int)queue.size();
             if (quit || opt.quit_after_game || queue_done) running = false;

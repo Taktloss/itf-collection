@@ -197,6 +197,7 @@ build_android_apk() {
             [ -d "$data/$d" ] && cp -r "$data/$d" "$g/"
         done
         cp "$ROOT/shared/input/keybinds.ini" "$g/keybinds.ini"
+        cp "$ROOT/shared/graphics_presets.toml" "$g/graphics_presets.toml"
         n=$((n + 1))
     done
     [ "$n" -gt 0 ] || { echo "Fehler: kein Spiel für Android gebaut" >&2; return 1; }

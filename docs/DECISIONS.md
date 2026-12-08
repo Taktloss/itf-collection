@@ -118,3 +118,12 @@ Am 2026-12-06 vom Nutzer so gewählt (Phase 5).
 - **Entscheidung:** FSR 1 (EASU und RCAS) und „Schärfen“ (nur RCAS) sind eingebaute Presets in psxrecomp (`postfx_chain.c`), wie Bloom und FXAA. `[video] post_shader = "builtin:fsr"` bzw. `"builtin:sharpen"` wählt sie. Im Spielmenü gibt es dafür die Zeile „Upscaling“ (Off, FSR 1, Sharpen); sie wirkt sofort. Der AMD-MIT-Hinweis steht im Quelltext.
 - **Grund:** Es gibt keine Dateien zu verteilen, Android funktioniert sofort, und die Menüwerte sind feste Namen statt Pfade.
 - **Verworfen:** `.pfx`-Dateien im Spielordner und im APK, auf die das Menü per Pfad verweist.
+
+### 2026-12-08 · Grafik-Presets aus einer gemeinsamen Datei
+- **Entscheidung:** Vier Presets (Original, Scharf, Handy, Retro) stehen in `shared/graphics_presets.toml`. Das ist die einzige Quelle für drei Stellen: die Menüzeile „Preset“ im Spiel (psxrecomp liest die Datei neben der EXE), die Auswahl „Grafik“ im Desktop-Launcher und die Schaltfläche „Grafik“ auf der Android-Startseite. Ein Preset schreibt nur seine `[video]`-Werte; danach lässt sich jede Zeile einzeln ändern, dann heißt es „Eigene“ bzw. „Custom“. Auf Android ist beim ersten Start „Handy“ gesetzt. Inhalte:
+  - Original: 1x, PGXP aus, kein AA, Dithering wie Konsole, kein Upscaling, kein CRT.
+  - Scharf: 4x, PGXP an, FXAA, Schärfen.
+  - Handy: 2x, PGXP an, FSR 1, kein AA.
+  - Retro: 1x, CRT-Filter mit Scanlines, Dithering wie Konsole.
+- **Grund:** Eine Datei hält Launcher, Android und Spiel gleich. Das Menü-ABI bekommt nur die Namen (`preset_count`, `preset_label`), keine Werte.
+- **Verworfen:** Presets fest im Code von psxrecomp, im Launcher und in Java (dreimal pflegen); Presets nur im Launcher.

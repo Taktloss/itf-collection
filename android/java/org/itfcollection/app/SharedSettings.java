@@ -41,19 +41,44 @@ final class SharedSettings {
     /** Vor dem Start von {@code id}: abholen, dann übernehmen. */
     static void prepare(Context ctx, String id) {
         try {
-            File cfg = configDir(ctx);
-            File cfgToml = new File(cfg, "settings.toml");
-            File newest = null;
-            for (Games.Game g : Games.ALL) {
-                File t = new File(GameData.dataDir(ctx, g.id), "settings.toml");
-                if (t.isFile() && (newest == null || t.lastModified() > newest.lastModified())) newest = t;
-            }
-            if (newest != null && (!cfgToml.isFile() || newest.lastModified() > cfgToml.lastModified()))
-                collect(cfg, newest.getParentFile());
-            apply(cfg, GameData.dataDir(ctx, id));
+            pull(ctx);
+            apply(configDir(ctx), GameData.dataDir(ctx, id));
         } catch (IOException e) {
             Log.e(TAG, "Gemeinsame Einstellungen nicht abgeglichen", e);
         }
+    }
+
+    /** Holt die Änderungen aus dem zuletzt geänderten Spielordner, falls neuer als config/. */
+    private static void pull(Context ctx) throws IOException {
+        File cfg = configDir(ctx);
+        File cfgToml = new File(cfg, "settings.toml");
+        File newest = null;
+        for (Games.Game g : Games.ALL) {
+            File t = new File(GameData.dataDir(ctx, g.id), "settings.toml");
+            if (t.isFile() && (newest == null || t.lastModified() > newest.lastModified())) newest = t;
+        }
+        if (newest != null && (!cfgToml.isFile() || newest.lastModified() > cfgToml.lastModified()))
+            collect(cfg, newest.getParentFile());
+    }
+
+    /** Noch keine Einstellungen, weder gemeinsam noch in einem Spiel (erster Start). */
+    static boolean none(Context ctx) {
+        if (new File(configDir(ctx), "settings.toml").isFile()) return false;
+        for (Games.Game g : Games.ALL)
+            if (new File(GameData.dataDir(ctx, g.id), "settings.toml").isFile()) return false;
+        return true;
+    }
+
+    /** Die aktuelle gemeinsame settings.toml ("" wenn es noch keine gibt). */
+    static String current(Context ctx) throws IOException {
+        pull(ctx);
+        File f = new File(configDir(ctx), "settings.toml");
+        return f.isFile() ? read(f) : "";
+    }
+
+    /** Schreibt die gemeinsame settings.toml (Grafik-Preset der Startseite). */
+    static void store(Context ctx, String text) throws IOException {
+        write(new File(configDir(ctx), "settings.toml"), text);
     }
 
     static void apply(File cfg, File dir) throws IOException {

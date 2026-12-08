@@ -228,3 +228,15 @@ void shared_settings_collect(const std::string& config_dir, const std::string& g
         write_file(cfg / "settings.toml", shared_settings_extract(game));
     for (const char* f : kWholeFiles) copy_if_present(dir / f, cfg / f);
 }
+
+std::string shared_settings_load(const std::string& config_dir, const std::string& game_dir) {
+    std::string text;
+    if (read_file(fs::path(config_dir) / "settings.toml", text)) return text;
+    if (!game_dir.empty() && read_file(fs::path(game_dir) / "settings.toml", text))
+        return shared_settings_extract(text);
+    return "";
+}
+
+bool shared_settings_store(const std::string& config_dir, const std::string& text) {
+    return write_file(fs::path(config_dir) / "settings.toml", text);
+}

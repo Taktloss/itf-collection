@@ -547,7 +547,7 @@ Frische Kopie des Linux-Pakets, Spiele mit Testvorlage, disc.cfg und leeren Memo
 - Behoben auf unserem psxrecomp-Zweig: Die acht Grafikzeilen lesen und schreiben die Spielereinstellungen und speichern sie wie der Launcher. Live: Glättung, Texturfilter, Scanlines, Antialiasing, Dithering, interne Auflösung (über `psx_video_apply_live`). Nach dem Schnellneustart: CRT-Filter, PGXP (Geometriekorrektur und perspektivische Texturen zusammen, wie die alte Migration). Werte für den Zeichen-Thread legt der Haupt-Thread in Atomics ab. Test `test_menu_launcher_callbacks.py` angepasst.
 - Vom Nutzer am Desktop geprüft (ITF 1): alle Zeilen verfügbar, Umschalten wirkt, 5x live, CRT nach Neustart. Rauchtest unverändert grün.
 - Zwei psxrecomp-Tests (`test_menu_exit_teardown.py`, `test_netplay_rb_session_reset.py`) laufen hier nicht: Ihre Hilfsprogramme übersetzen mit den lokalen Compilern nicht. Sie betreffen nicht geänderte Dateien.
-- Offen: Touch im recomp-ui-Menü auf dem Tablet.
+- Touch im recomp-ui-Menü: Der Anbieter verarbeitete nur Tastatur und Gamepad. Seit ITF das recomp-ui-Menü statt des Ersatzmenüs nutzt, ging Touch deshalb nicht mehr. Jetzt reicht `psx_menu_provider_imgui.cpp` Finger und linke Maustaste als Touch-Maus an ImGui weiter: Tippen löst beim Loslassen aus, Ziehen scrollt und löst nichts aus. Unter Android ist die Touch-Ansicht an (`RECOMP_RUNTIME_UI_PRESENTATION_TOUCH_FRIENDLY`). Vom Nutzer auf dem Tablet geprüft (2026-12-08).
 
 ### Phase 8 – Eingang `game` und FSR geprüft
 - Der .pfx-Eingang `game` (Spielbild in Renderauflösung) hat in psxrecomp einen eigenen GL-Test `gl_pfx_game_input_test` (`runtime/tests/test_gl_pfx_game.c`). Ergebnis: 49 Prüfungen ohne Fehler, auf dem Aufrufer- und dem Render-Thread.
@@ -573,3 +573,10 @@ Frische Kopie des Linux-Pakets, Spiele mit Testvorlage, disc.cfg und leeren Memo
 - Fehler aus unserem Commit 5d3eb871 behoben: `ovl_look_row` rechnete den Tabellenindex als `setting - 6`. Weil der Wert 13 unbelegt ist, lag Dithering (14) hinter dem Tabellenende. Die Tabelle ordnet jetzt jede Zeile ausdrücklich ihrer Einstellung zu.
 - GL und GLES liefern dasselbe Bild. Der Test `gl_pfx_game_input_test` startet sich selbst ein zweites Mal mit einem OpenGL-ES-3.0-Kontext (Mesa liefert ES 3.2). Normalbild, FSR und Schärfen sind dort pixelgleich zu OpenGL 4.6.
 - Im echten Spiel (ITF 1, 1x, `PSX_POST_SHADER=builtin:fsr`) meldet das Log „post shader 'builtin:fsr' (2 passes)“.
+
+### Phase 8 – Grafik-Presets
+- psxrecomp: `graphics_presets.h/.cpp` liest die Datei (toml11, alles oder nichts; ohne Datei keine Zeile). Menüzeile `PSX_MENU_SESSION_PRESET = 16` (`PSX_MENU_HOST_HAS_PRESETS`), dazu am Ende von `PsxMenuHost` `preset_count` und `preset_label`. Ein Preset setzt die Look-Zeilen wie von Hand; Werte ohne eigene Zeile gehen direkt in die Einstellungen. Ändert es eine Zeile, die erst nach Neustart wirkt, zeigt das Menü das an. Im Netplay ist die Zeile gesperrt.
+- Die Datei wird beim ersten Sitzungsstart geladen (Log „graphics presets: 4“), nicht schon im Disc-Auswahlbildschirm.
+- Fehler aus unserem Commit 5d3eb871 behoben: `mh_session_enabled` sperrte alle Zeilen, sobald der Grafikkatalog fehlte, auch Fenstergröße, Lautstärke, Port, Disc wechseln und Neustart. Jetzt gilt die Sperre nur für die Grafikzeilen.
+- Launcher (`launcher/src/graphics_presets.cpp`) und Android (`GraphicsPresets.java`) haben je einen kleinen Leser nur für dieses Dateiformat, ohne toml11. Sie schreiben in die gemeinsame `settings.toml`; gibt es sie noch nicht, werden die gemeinsamen Teile der `settings.toml` eines Spiels zur Grundlage. Test: `launcher_presets_test` gegen die echte Datei.
+- Verteilt wird die Datei von den CMakeLists beider Spiele (neben die EXE), von `tools/package.sh` und von `tools/build_all.sh` (APK-Assets).

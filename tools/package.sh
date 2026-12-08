@@ -102,6 +102,7 @@ for game in itf1996 itf2000; do
     [ "$PLATFORM" = windows ] && copy_dlls "$G/$(basename "$exe")" "$G"
     # Mitgelieferte Tastaturbelegung, nie die des Entwicklers.
     cp "$ROOT/shared/input/keybinds.ini" "$G/keybinds.ini"
+    cp "$ROOT/shared/graphics_presets.toml" "$G/graphics_presets.toml"
     echo "== $game: $(basename "$exe")"
     n=$((n + 1))
 done

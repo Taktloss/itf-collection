@@ -1,6 +1,7 @@
 package org.itfcollection.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
@@ -11,6 +12,7 @@ import android.net.Uri;
 import android.graphics.Insets;
 import android.os.Bundle;
 import android.view.WindowInsets;
+import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -19,7 +21,11 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -38,6 +44,7 @@ public class LauncherActivity extends Activity {
     private LinearLayout list;
     private Games.Game importing;      // Spiel, für das gerade eine Disc gewählt wird
     private boolean busy;
+    private List<GraphicsPresets.Preset> presets = new ArrayList<>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -70,6 +77,7 @@ public class LauncherActivity extends Activity {
         root.addView(list);
         scroll.addView(root);
         setContentView(scroll);
+        loadPresets();
         handleAutostart(getIntent());
     }
 
@@ -152,6 +160,18 @@ public class LauncherActivity extends Activity {
 
             if (firstFocus == null && built) firstFocus = disc != null ? play : pick;
         }
+        // Grafik-Preset (gilt für alle Spiele).
+        if (!presets.isEmpty()) {
+            LinearLayout gfxRow = new LinearLayout(this);
+            gfxRow.setOrientation(LinearLayout.HORIZONTAL);
+            gfxRow.setPadding(0, dp(4), 0, dp(8));
+            int cur = currentPreset();
+            Button gfx = button("Grafik: " + (cur >= 0 ? presets.get(cur).label : "Eigene"), !busy);
+            gfx.setOnClickListener(v -> choosePreset());
+            ((LinearLayout.LayoutParams) gfx.getLayoutParams()).rightMargin = 0;
+            gfxRow.addView(gfx);
+            list.addView(gfxRow);
+        }
         // Touch-Steuerung (gilt für alle Spiele).
         LinearLayout touchRow = new LinearLayout(this);
         touchRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -163,6 +183,60 @@ public class LauncherActivity extends Activity {
         list.addView(touchRow);
 
         if (firstFocus != null) firstFocus.requestFocus();
+    }
+
+    // ---- Grafik-Presets (shared/graphics_presets.toml im APK) ------------
+
+    /** Liest die Presets aus dem ersten Spiel im APK; beim ersten Start gilt „Handy“. */
+    private void loadPresets() {
+        for (Games.Game g : Games.ALL) {
+            if (!GameData.isBuilt(this, g.id)) continue;
+            try (InputStream in = getAssets().open("games/" + g.id + "/graphics_presets.toml")) {
+                ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                byte[] b = new byte[4096];
+                for (int n; (n = in.read(b)) > 0;) buf.write(b, 0, n);
+                presets = GraphicsPresets.parse(new String(buf.toByteArray(), StandardCharsets.UTF_8));
+            } catch (IOException | IllegalArgumentException e) {
+                Log.w("itf-collection", "graphics_presets.toml: " + e.getMessage());
+            }
+            break;
+        }
+        if (SharedSettings.none(this)) {
+            for (int i = 0; i < presets.size(); i++)
+                if (presets.get(i).name.equals(GraphicsPresets.MOBILE_DEFAULT)) applyPreset(i);
+        }
+    }
+
+    private int currentPreset() {
+        try {
+            return GraphicsPresets.match(presets, SharedSettings.current(this));
+        } catch (IOException e) {
+            return -1;
+        }
+    }
+
+    private void applyPreset(int index) {
+        try {
+            SharedSettings.store(this, GraphicsPresets.apply(SharedSettings.current(this),
+                    presets.get(index)));
+            Log.i("itf-collection", "Grafik-Preset " + presets.get(index).name);
+        } catch (IOException e) {
+            Log.e("itf-collection", "Grafik-Preset nicht gespeichert", e);
+        }
+    }
+
+    private void choosePreset() {
+        String[] labels = new String[presets.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = presets.get(i).label;
+        new AlertDialog.Builder(this)
+                .setTitle("Grafik (Feineinstellung im Spielmenü)")
+                .setSingleChoiceItems(labels, currentPreset(), (d, which) -> {
+                    applyPreset(which);
+                    d.dismiss();
+                    refresh();
+                })
+                .setNegativeButton("Abbrechen", null)
+                .show();
     }
 
     private void startGame(Games.Game g) {

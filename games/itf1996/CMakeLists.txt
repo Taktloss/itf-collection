@@ -100,3 +100,12 @@ add_custom_command(TARGET psx-runtime POST_BUILD
         -P ${CMAKE_CURRENT_SOURCE_DIR}/../../tools/cmake/copy_if_missing.cmake
     COMMENT "Staging keybinds.ini (falls fehlend)"
     VERBATIM)
+
+# Grafik-Presets beider Spiele (shared/graphics_presets.toml): keine
+# Nutzerdatei, daher immer die aktuelle Fassung neben die EXE.
+add_custom_command(TARGET psx-runtime POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../shared/graphics_presets.toml
+        $<TARGET_FILE_DIR:psx-runtime>/graphics_presets.toml
+    COMMENT "Staging graphics_presets.toml"
+    VERBATIM)

@@ -19,6 +19,7 @@ find_package(OpenGL REQUIRED)
 add_executable(itf-collection
     src/main.cpp
     src/shared_settings.cpp
+    src/graphics_presets.cpp
     ${RUI_THIRD}/imgui/imgui.cpp
     ${RUI_THIRD}/imgui/imgui_draw.cpp
     ${RUI_THIRD}/imgui/imgui_tables.cpp
@@ -41,3 +42,9 @@ add_custom_command(TARGET itf-collection POST_BUILD
         "$<TARGET_FILE_DIR:itf-collection>/fonts/"
     COMMENT "Schriften für den Launcher bereitstellen"
     VERBATIM)
+
+# Test des Preset-Lesers gegen die echte shared/graphics_presets.toml.
+add_executable(launcher_presets_test tests/test_graphics_presets.cpp src/graphics_presets.cpp)
+target_include_directories(launcher_presets_test PRIVATE src)
+target_compile_definitions(launcher_presets_test PRIVATE
+    PRESETS_FILE="${CMAKE_CURRENT_SOURCE_DIR}/../shared/graphics_presets.toml")

@@ -1,0 +1,63 @@
+# graphics_presets.toml – Grafik-Presets beider Spiele
+# (docs/DECISIONS.md, „Grafik-Presets aus einer gemeinsamen Datei“).
+#
+# Eine Quelle für drei Stellen: Launcher (Desktop), Android-Startseite und
+# die Menüzeile „Preset“ im Spiel (psxrecomp liest die Datei aus dem
+# Spielordner). tools/build_all.sh legt sie in jeden Spielordner und ins APK.
+#
+# `order` nennt die Presets in Anzeigereihenfolge; jedes ist eine Tabelle.
+# `label` ist der angezeigte Name; alle anderen Schlüssel sind Schlüssel aus
+# [video] der settings.toml und werden beim Wählen dorthin geschrieben. Werte
+# sind Zeichenketten oder true/false. Was ein Preset nicht nennt, bleibt wie es
+# ist. Danach kann man jede Zeile einzeln ändern.
+#
+# Nur Darstellung: kein Preset ändert Spiellogik oder Timing.
+
+order = ["original", "scharf", "handy", "retro"]
+
+[original]
+label = "Original"
+internal_resolution = "1x"
+dynamic_resolution = false
+geometry_correction = false
+perspective_texturing = false
+antialiasing_mode = "off"
+post_shader = ""
+crt_filter = "raw"
+scanlines = false
+dithering = "on"
+
+[scharf]
+label = "Scharf"
+internal_resolution = "4x"
+dynamic_resolution = false
+geometry_correction = true
+perspective_texturing = true
+antialiasing_mode = "fxaa"
+post_shader = "builtin:sharpen"
+crt_filter = "raw"
+scanlines = false
+
+# Auf Android beim ersten Start gesetzt.
+[handy]
+label = "Handy"
+internal_resolution = "2x"
+dynamic_resolution = false
+geometry_correction = true
+perspective_texturing = true
+antialiasing_mode = "off"
+post_shader = "builtin:fsr"
+crt_filter = "raw"
+scanlines = false
+
+[retro]
+label = "Retro"
+internal_resolution = "1x"
+dynamic_resolution = false
+geometry_correction = false
+perspective_texturing = false
+antialiasing_mode = "off"
+post_shader = ""
+crt_filter = "crt"
+scanlines = true
+dithering = "on"
