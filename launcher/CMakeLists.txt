@@ -20,6 +20,7 @@ add_executable(itf-collection
     src/main.cpp
     src/shared_settings.cpp
     src/graphics_presets.cpp
+    src/texture_pack_rules.cpp
     ${RUI_THIRD}/imgui/imgui.cpp
     ${RUI_THIRD}/imgui/imgui_draw.cpp
     ${RUI_THIRD}/imgui/imgui_tables.cpp
@@ -48,3 +49,7 @@ add_executable(launcher_presets_test tests/test_graphics_presets.cpp src/graphic
 target_include_directories(launcher_presets_test PRIVATE src)
 target_compile_definitions(launcher_presets_test PRIVATE
     PRESETS_FILE="${CMAKE_CURRENT_SOURCE_DIR}/../shared/graphics_presets.toml")
+
+# Regeln des Texturpaket-Imports (Dateiauswahl, state.toml).
+add_executable(launcher_texture_rules_test tests/test_texture_pack_rules.cpp src/texture_pack_rules.cpp)
+target_include_directories(launcher_texture_rules_test PRIVATE src)
