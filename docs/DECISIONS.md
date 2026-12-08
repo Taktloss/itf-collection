@@ -149,6 +149,11 @@ Am 2026-12-06 vom Nutzer so gewählt (Phase 5).
 - **Grund:** 16:10-Bildschirme (u. a. das Testtablet) sollen ohne Ränder laufen. Die Automatik deckt beliebige Fenster ab, die festen Werte bleiben für reproduzierbare Darstellung.
 - **Verworfen:** nur 16:9/16:10 ohne Automatik; immer automatisch ohne Auswahl.
 
+### 2026-12-08 · Texturtausch über das psxrecomp-Mod „HD Texture Packs“
+- **Entscheidung:** Der Texturtausch aus PLAN.md (8.4) nutzt das vorhandene psxrecomp-Mod `psx.enhancement.hd-textures` unverändert: Ordner `mods/texture-packs/<Spiel-ID>/` mit `dumps/` und `replacements/`, DuckStation-Format, Dump-Modus inklusive. Die Collection liefert keine Ersatztexturen mit. Vom Nutzer so gewählt.
+- **Grund:** Funktioniert in beiden Spielen ohne eigenen Code, auch unter GLES auf Android; Pakete im DuckStation-Format sind austauschbar.
+- **Verworfen:** eigener Ordner `textures/<serial>/` mit eigener Hash-Regel (doppelte Arbeit, nicht kompatibel zu vorhandenen Paketen).
+
 ### 2026-12-08 · Neuer psxrecomp-Schlüssel `frustum_half_width_sites`
 - **Entscheidung:** psxrecomp bekommt den Cull-Schlüssel `[widescreen.cull] frustum_half_width_sites` (mit `frustum_half_width`). Er weitet die halbe Bildbreite `w` eines Sichtbarkeitstests vor der Projektion (`sll` mit `log2(w)`, `lui` mit `w²`) im breiten Modus auf `w + Rand`. ITF 2 nutzt ihn im Objekttest 0x8001B360 (Kanu-Kulisse). Eigener Commit im psxrecomp-Submodul. Vom Nutzer so gewählt („Kanu-Schlüssel bauen“).
 - **Grund:** Die Ebenen werden genau so breit wie das Bild. Objekte am breiten Rand erscheinen, Objekte neben der Kamera bleiben verworfen.

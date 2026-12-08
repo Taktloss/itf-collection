@@ -647,3 +647,11 @@ Frische Kopie des Linux-Pakets, Spiele mit Testvorlage, disc.cfg und leeren Memo
   - Kanu in 16:10 sauber. ITF 1 (nutzt den Schlüssel nicht) bildgleich zu vorher. Rauchtest beider Spiele bestanden.
 - **16:10:** 100 m, Hammer, Kanu in 768×480 sauber, Log „itf_widescreen: 16:10 aktiv“.
 - **ITF 1 nach dem Umbau** (`ITF_WS_GAME=1996`): Bilder 5100/6000 der 100 m ohne schwarze Ränder, Hintergrund-Haken wirkt weiter.
+
+### Phase 8 – Texturtausch (2026-12-08)
+- **Abweichung vom Plan:** Kein eigener Ordner `textures/<serial>/`. psxrecomp bringt das Mod `psx.enhancement.hd-textures` (Plugin `psx.hd-textures`, für alle Spiele, standardmäßig aus) schon mit, und es steckt in beiden Builds. Ordner: `mods/texture-packs/<Spiel-ID>/` mit `dumps/` und `replacements/`, Format wie DuckStation (XXH3-Kennung der Originaltextur und Palette im Dateinamen). Ersatzbilder zeigt nur OpenGL/GLES; Vulkan und Software dumpen nur. Anleitung für Spieler: `docs/TEXTUREN.md`.
+- **Dump (Linux):** 100 m mit `Dump textures` → ITF 1: 42 PNGs, ITF 2: 116 PNGs (Trikots, Gesichter, Bahn, Tribünen, Logos, Schrift). Geschrieben wird erst beim Beenden.
+- **Austausch (Linux, OpenGL):** Bahntextur `texupload-P4-BC70C13DA1BFF285-…-256x176-P0-15` in 4-facher Größe mit gelben Linien abgelegt. Sie erscheint im Rennen, Tempoanzeigen gleich.
+- **Austausch (Android, GLES, Xiaomi Pad 6):** derselbe Test über `tools/android/device_test.sh --mod-state … --pack …` (neu: Mod-Auswahl und Paket für einen Lauf; die Auswahl auf dem Gerät wird gesichert und wiederhergestellt, das Paket danach gelöscht). Paket geladen, Ersatztextur sichtbar wie am Desktop, Ton bitgleich zur Desktop-Referenz.
+- **Offen:** Auf Android kommt ein Spieler nicht an den Paketordner (privater App-Bereich). Ein Import über die Startseite (z. B. ZIP per Dateiauswahl) wäre eine eigene Aufgabe. Ein echtes DuckStation-Paket für ITF wurde nicht getestet (keins zur Hand). Die Mods-Liste im Spiel-Launcher wurde nicht per Hand bedient.
+- Dumps sind Spielgrafik und kommen nie ins Repo; sie liegen in den Build-Ordnern bzw. im Scratchpad.
