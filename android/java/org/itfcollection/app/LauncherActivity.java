@@ -23,8 +23,10 @@ import android.widget.TextView;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,6 +39,8 @@ import java.util.Locale;
  */
 public class LauncherActivity extends Activity {
     private static final int REQUEST_DISC = 1;
+    private static final int REQUEST_PACK_ZIP = 2;
+    private static final int REQUEST_PACK_TREE = 3;
     private static final int BG = Color.rgb(15, 18, 28);
     private static final int CARD = Color.rgb(26, 31, 46);
     private static final int ACCENT = Color.rgb(38, 89, 191);
@@ -156,6 +160,7 @@ public class LauncherActivity extends Activity {
             row.addView(play);
             row.addView(pick);
             card.addView(row);
+            if (built) addTextureRow(card, g);
             list.addView(card);
 
             if (firstFocus == null && built) firstFocus = disc != null ? play : pick;
@@ -183,6 +188,117 @@ public class LauncherActivity extends Activity {
         list.addView(touchRow);
 
         if (firstFocus != null) firstFocus.requestFocus();
+    }
+
+    // ---- Texturpakete (docs/TEXTUREN.md) ----------------------------------
+
+    private void addTextureRow(LinearLayout card, Games.Game g) {
+        final File dir = GameData.dataDir(this, g.id);
+        final boolean present = TexturePackImport.present(dir, g.serial);
+        TextView label = text(present ? "Texturen: eigenes Paket" : "Texturen: original", 14, Color.LTGRAY);
+        label.setPadding(0, dp(12), 0, 0);
+        card.addView(label);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(8), 0, 0);
+        Button imp = button("Texturpaket…", !busy);
+        imp.setOnClickListener(v -> chooseTexturePack(g, present));
+        Button remove = button("Entfernen", !busy && present);
+        remove.setOnClickListener(v -> removeTexturePack(g));
+        ((LinearLayout.LayoutParams) remove.getLayoutParams()).rightMargin = 0;
+        row.addView(imp);
+        row.addView(remove);
+        card.addView(row);
+    }
+
+    private void chooseTexturePack(Games.Game g, boolean present) {
+        importing = g;
+        String msg = "ZIP-Datei oder Ordner wählen (z. B. ein DuckStation-Paket für " + g.serial + ").";
+        if (present) msg += "\n\nDas vorhandene Texturpaket wird ersetzt. Eigene Dumps bleiben.";
+        new AlertDialog.Builder(this)
+                .setTitle("Texturpaket für " + g.title)
+                .setMessage(msg)
+                .setPositiveButton("ZIP-Datei", (d, w) -> {
+                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("*/*");
+                    i.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
+                            "application/zip", "application/x-zip-compressed", "application/octet-stream"});
+                    startActivityForResult(i, REQUEST_PACK_ZIP);
+                })
+                .setNeutralButton("Ordner", (d, w) ->
+                        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQUEST_PACK_TREE))
+                .setNegativeButton("Abbrechen", null)
+                .show();
+    }
+
+    private void removeTexturePack(Games.Game g) {
+        new AlertDialog.Builder(this)
+                .setTitle("Texturpaket entfernen")
+                .setMessage("Texturpaket von " + g.title + " entfernen? Eigene Dumps bleiben.")
+                .setPositiveButton("Entfernen", (d, w) -> {
+                    String m;
+                    try {
+                        TexturePackImport.removePack(GameData.dataDir(this, g.id), g.serial);
+                        m = "Texturpaket von " + g.title + " entfernt. Wirkt beim nächsten Start.";
+                    } catch (IOException e) {
+                        m = "Texturpaket nicht entfernt: " + e.getMessage();
+                    }
+                    refresh();
+                    list.addView(text(m, 14, Color.WHITE), 0);
+                })
+                .setNegativeButton("Abbrechen", null)
+                .show();
+    }
+
+    private void importTexturePack(final Games.Game g, final Uri uri, final boolean tree) {
+        busy = true;
+        refresh();
+        final TextView status = text("Texturpaket wird importiert…", 14, Color.WHITE);
+        list.addView(status, 0);
+        new Thread(() -> {
+            String msg;
+            File cached = new File(getCacheDir(), "texture-import.zip");
+            try {
+                // Mitgeliefertes Mod-Paket (Version für state.toml) bereitlegen.
+                GameData.syncAssets(this, g.id);
+                TexturePackImport.Source src;
+                if (tree) {
+                    src = new DocumentTreeSource(this, uri);
+                } else {
+                    try (InputStream in = getContentResolver().openInputStream(uri);
+                         OutputStream out = new FileOutputStream(cached)) {
+                        if (in == null) throw new IOException("Datei lässt sich nicht öffnen.");
+                        byte[] buf = new byte[1 << 16];
+                        for (int n; (n = in.read(buf)) > 0;) out.write(buf, 0, n);
+                    }
+                    src = TexturePackImport.zipSource(cached);
+                }
+                int images;
+                try (TexturePackImport.Source s = src) {
+                    images = TexturePackImport.importPack(s, GameData.dataDir(this, g.id), g.serial,
+                            (done, total) -> {
+                                if (total <= 0) return;
+                                final int pct = (int) (done * 100 / total);
+                                runOnUiThread(() -> status.setText(String.format(Locale.ROOT,
+                                        "Texturpaket wird importiert… %d %%", pct)));
+                            });
+                }
+                msg = "Texturpaket für " + g.title + " übernommen (" + images
+                        + " Bilder). Wirkt beim nächsten Start.";
+            } catch (Exception e) {
+                msg = "Texturpaket nicht übernommen: " + e.getMessage();
+            } finally {
+                cached.delete();
+            }
+            Log.i("itf-collection", msg);
+            final String m = msg;
+            runOnUiThread(() -> {
+                busy = false;
+                refresh();
+                list.addView(text(m, 14, Color.WHITE), 0);
+            });
+        }, "texture-import").start();
     }
 
     // ---- Grafik-Presets (shared/graphics_presets.toml im APK) ------------
@@ -255,6 +371,11 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if ((requestCode == REQUEST_PACK_ZIP || requestCode == REQUEST_PACK_TREE)
+                && resultCode == RESULT_OK && data != null && data.getData() != null && importing != null) {
+            importTexturePack(importing, data.getData(), requestCode == REQUEST_PACK_TREE);
+            return;
+        }
         if (requestCode != REQUEST_DISC || resultCode != RESULT_OK || data == null
                 || importing == null) return;
         final List<Uri> uris = new ArrayList<>();
