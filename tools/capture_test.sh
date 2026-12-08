@@ -16,6 +16,8 @@
 #   --size WxH          Bildgröße (Standard 320x240)
 #   --wav               Ton als <ausgabeordner>/audio.wav aufzeichnen
 #   --settings <datei>  andere Testvorlage als games/<spiel>/tests/settings.toml
+#   --mod-state <datei> diese Mod-Auswahl als mods/state.toml verwenden
+#                       (Standard: leere Auswahl, alle Mods auf Vorgabe)
 #   --report            Laufbericht (psx_last_run_report.json) und ggf.
 #                       overlay_captures.json nach <ausgabeordner>/run/ kopieren
 #   -h, --help          diese Hilfe
@@ -44,6 +46,7 @@ while [ $# -gt 0 ]; do
         --size) SIZE=$2; shift 2 ;;
         --wav) WAV=1; shift ;;
         --settings) SETTINGS=$2; shift 2 ;;
+        --mod-state) MOD_STATE=$2; shift 2 ;;
         --report) REPORT=1; shift ;;
         -h|--help) usage 0 ;;
         *) echo "Unbekannte Option: $1" >&2; usage 2 ;;
@@ -67,6 +70,13 @@ for d in bios mods assets; do
     [ -d "$BUILD/$d" ] && cp -r "$BUILD/$d" "$INST/"
 done
 cp "$TEMPLATE" "$INST/settings.toml"
+# Die Mod-Auswahl des Build-Ordners gehört nicht zum Test.
+mkdir -p "$INST/mods"
+if [ -n "${MOD_STATE:-}" ]; then
+    cp "$MOD_STATE" "$INST/mods/state.toml"
+else
+    printf 'format_version = 2\n' > "$INST/mods/state.toml"
+fi
 mkdir -p "$INST/mc" "$OUT"
 
 args=(--disc "$DISC" --renderer "$RENDERER" --input-script "$(realpath "$SCRIPT")"
