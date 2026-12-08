@@ -144,6 +144,11 @@ Am 2026-12-06 vom Nutzer so gewählt (Phase 5).
 - **Grund:** psxrecomp lässt Widescreen nur über ein vertrauenswürdiges Plugin pro Spiel zu (`psx_mod_set_fixed_display_aspect`); die Runtime klemmt andere Wege auf 4:3. Die Rand-Anpassungen (`[widescreen.cull]`) sind pro Spiel zu prüfen.
 - **Verworfen:** Beide Spiele zugleich (doppelte Prüfarbeit, bevor klar ist, ob es taugt); eigene Zeile im Spielmenü (mehr Arbeit in Runtime und recomp-ui, wirkt ohnehin erst nach Neustart).
 
+### 2026-12-08 · Widescreen: Seitenverhältnis als Option im Mod
+- **Entscheidung:** Das Widescreen-Feature bekommt die Auswahl „Seitenverhältnis“: 16:9 (Standard), 16:10 und Automatisch (folgt dem Fenster bzw. Bildschirm, höchstens 16:9). Sie steht in der Mods-Liste und gilt ab dem nächsten Spielstart.
+- **Grund:** 16:10-Bildschirme (u. a. das Testtablet) sollen ohne Ränder laufen. Die Automatik deckt beliebige Fenster ab, die festen Werte bleiben für reproduzierbare Darstellung.
+- **Verworfen:** nur 16:9/16:10 ohne Automatik; immer automatisch ohne Auswahl.
+
 ### 2026-12-08 · Neuer psxrecomp-Schlüssel `clip_width_load_sites`
 - **Entscheidung:** psxrecomp bekommt den Cull-Schlüssel `[widescreen.cull] clip_width_load_sites` (mit `clip_width`). Eine geladene volle, mittig liegende Bildbreite `W` wird im breiten Modus zu `W + 2·Rand`. ITF 1 nutzt ihn an den zwei Stellen, an denen die Modellzeichner die Breite 512 für die Unterteilung der Bahn laden. Die Änderung liegt als eigener Commit im psxrecomp-Submodul.
 - **Grund:** Die Unterteilung prüft `Bildmitte ± Breite/2`. `clip_edge_x_load_sites` macht aus `W` nur `W + m` und kennt nur eine Breite (256 für die Tribünen). Den Spielwert 0x800DB284 selbst zu ändern hat im Test Nebenwirkungen gezeigt (weiße Läufer).

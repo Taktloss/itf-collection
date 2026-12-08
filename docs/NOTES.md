@@ -624,5 +624,10 @@ Frische Kopie des Linux-Pakets, Spiele mit Testvorlage, disc.cfg und leeren Memo
 - **Offen:**
   - Das Event-Menü zeigt im breiten Modus rechts und links Lücken im Kachelmuster. Es zählt wegen der 3D-Figuren als Spielszene. Unverändert gegenüber vorher.
   - Oben rechts im Startbild (Bild 5100) bleibt neben der äußeren Bahn ein kleines schwarzes Dreieck.
-  - Geprüft ist nur der 100-m-Lauf; die anderen Events stehen aus.
+- **Alle Events in 16:9 (2026-12-08):** Aufnahmen im Practice-Modus (Titel → PRACTICE, Event-Auswahl ab etwa Bild 3850, je Event einmal RECHTS; Reihenfolge 100 m, Diskus, Stabhochsprung, Speer, Dreisprung, Hammer, Hochsprung, 110 m Hürden, 100 m Freistil, Kugel, Weitsprung). Eingabe: ab Bild 4800 Hämmern mit gelegentlichem X; bei Hürden und Schwimmen erst nach dem Startschuss (Hürden: Schuss bei etwa Bild 5690), sonst nur Fehlstarts. Alle 200 bzw. 50–150 Bilder ein Bild, Randstreifen (je 107 Pixel bei 854 Breite) automatisch auf Schwarz geprüft und Übersichten angesehen.
+  - Ergebnis: In keinem Event fehlen in den Spielszenen Flächen an den Rändern. Ergebnis- und Infobildschirme bleiben wie gewollt 4:3.
+  - Bekannt bleibt nur die Event-Auswahl (Lücken im Kachelmuster, siehe oben). Die Stichproben können kurze Kameraeinstellungen verpassen.
+- **16:10 und Automatik (2026-12-08):** Option `aspect` am Feature `widescreen` (`16:9` Standard, `16:10`, `auto`). Das Plugin liest sie mit `psx_mod_option_value` und setzt `psx_mod_set_fixed_display_aspect`; bei `auto` zusätzlich `psx_mod_set_adaptive_display_aspect(16, 9)` (Fenster zwischen 4:3 und 16:9). Gespeichert wird die Wahl in `mods/state.toml` unter `[feature.values]`.
+  - 100 m in 16:10 (768×480, `tests/mods_widescreen_1610.toml`): Ränder sauber, Zeit gleich. Automatik bei 768×480 ergibt pixelgleich dasselbe Bild wie 16:10 fest. 16:9 unverändert.
+  - Nicht geprüft: die Anzeige der Auswahl in der Mods-Liste des Spiel-Launchers (nur per Hand bedienbar).
 

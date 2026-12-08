@@ -1,0 +1,13 @@
+# Mod-Auswahl für Testläufe mit Widescreen 16:10 (tools/capture_test.sh --mod-state).
+format_version = 2
+
+[[package]]
+id = "itf.enhancement.widescreen"
+version = "1.0.0"
+
+[[feature]]
+package_id = "itf.enhancement.widescreen"
+id = "widescreen"
+enabled = true
+[feature.values]
+aspect = "16:10"

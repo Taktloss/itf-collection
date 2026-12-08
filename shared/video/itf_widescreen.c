@@ -1,7 +1,7 @@
 /* itf_widescreen.c – eingebautes Mod-Plugin itf.widescreen.
  *
- * Schaltet beim Spielstart 16:9 ein (docs/DECISIONS.md, „Widescreen als
- * experimentelles Mod, zuerst ITF 1“). psxrecomp rendert dann nativ breit;
+ * Schaltet beim Spielstart 16:9, 16:10 oder die Fensteranpassung ein
+ * (docs/DECISIONS.md, „Widescreen als experimentelles Mod, zuerst ITF 1“). psxrecomp rendert dann nativ breit;
  * die Rand-Culls des Spiels weitet [widescreen.cull] in game.toml. Ohne das
  * Feature bleibt alles bei 4:3 und unverändert. Nur Darstellung: Spiellogik
  * und Timing bleiben gleich.
@@ -11,6 +11,7 @@
 #include "mod_plugins.h"
 
 #include <SDL3/SDL_log.h>
+#include <string.h>
 
 /* SLES-00333: Unter jede Rennszene legt das Spiel eine flache Bodenfläche
  * (GP0 0x28) von genau 512 Pixeln Breite. 0x80054720 hängt sie per
@@ -28,11 +29,30 @@ static void widescreen_tag_background(struct CPUState* cpu, uint32_t address) {
     gpu_ws_tag_background_prim(cpu->gpr[5] + cpu->gpr[2]);
 }
 
+/* Option "aspect" des Features (manifest.toml): "16:9" (Standard), "16:10"
+ * oder "auto" (passt sich dem Fenster an, höchstens 16:9). Unbekannte oder
+ * fehlende Werte gelten als 16:9. */
 static void widescreen_activate(void) {
-    if (psx_mod_set_fixed_display_aspect(16, 9) != 0)
-        SDL_Log("itf_widescreen: 16:9 aktiv");
-    else
-        SDL_Log("itf_widescreen: 16:9 abgelehnt, bleibt 4:3");
+    char aspect[16];
+    if (!psx_mod_option_value("itf.enhancement.widescreen", "widescreen", "aspect",
+                              aspect, sizeof aspect))
+        aspect[0] = '\0';
+    const int is_1610 = strcmp(aspect, "16:10") == 0;
+    const uint32_t num = 16, den = is_1610 ? 10 : 9;
+    if (!psx_mod_set_fixed_display_aspect(num, den)) {
+        SDL_Log("itf_widescreen: %u:%u abgelehnt, bleibt 4:3", (unsigned)num, (unsigned)den);
+        return;
+    }
+    if (strcmp(aspect, "auto") == 0) {
+        /* Das feste 16:9 bestimmt nur das erste Fenster; danach folgt das
+         * Bild der Fenstergröße zwischen 4:3 und 16:9. */
+        if (psx_mod_set_adaptive_display_aspect(16, 9))
+            SDL_Log("itf_widescreen: automatisch, höchstens 16:9");
+        else
+            SDL_Log("itf_widescreen: Automatik abgelehnt, bleibt 16:9");
+        return;
+    }
+    SDL_Log("itf_widescreen: %u:%u aktiv", (unsigned)num, (unsigned)den);
 }
 
 PSX_MOD_CONSTRUCTOR(itf_register_widescreen_plugin) {
