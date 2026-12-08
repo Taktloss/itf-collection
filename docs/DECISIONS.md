@@ -113,3 +113,8 @@ Am 2026-12-06 vom Nutzer so gewählt (Phase 5).
 - **Entscheidung:** Die Post-Shader-Kette von psxrecomp bekommt einen Eingang `game`: das gerenderte Bild in Renderauflösung (nativ × interne Auflösung), vor dem Skalieren aufs Fenster. FSR 1 läuft als `.pfx`: EASU skaliert von `game` hoch, RCAS schärft danach. Änderung in psxrecomp mit eigenem Test.
 - **Grund:** EASU auf dem schon skalierten Fensterbild wirkt kaum. Der Nutzen von FSR liegt darin, intern niedrig zu rendern (Tablet) und hochwertig hochzuskalieren.
 - **Verworfen:** FSR nur auf das fertige Bild (im Kern nur Schärfen); FSR weglassen.
+
+### 2026-12-08 · FSR und Schärfen als eingebaute Presets in psxrecomp
+- **Entscheidung:** FSR 1 (EASU und RCAS) und „Schärfen“ (nur RCAS) sind eingebaute Presets in psxrecomp (`postfx_chain.c`), wie Bloom und FXAA. `[video] post_shader = "builtin:fsr"` bzw. `"builtin:sharpen"` wählt sie. Im Spielmenü gibt es dafür die Zeile „Upscaling“ (Off, FSR 1, Sharpen); sie wirkt sofort. Der AMD-MIT-Hinweis steht im Quelltext.
+- **Grund:** Es gibt keine Dateien zu verteilen, Android funktioniert sofort, und die Menüwerte sind feste Namen statt Pfade.
+- **Verworfen:** `.pfx`-Dateien im Spielordner und im APK, auf die das Menü per Pfad verweist.

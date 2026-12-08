@@ -548,3 +548,28 @@ Frische Kopie des Linux-Pakets, Spiele mit Testvorlage, disc.cfg und leeren Memo
 - Vom Nutzer am Desktop geprüft (ITF 1): alle Zeilen verfügbar, Umschalten wirkt, 5x live, CRT nach Neustart. Rauchtest unverändert grün.
 - Zwei psxrecomp-Tests (`test_menu_exit_teardown.py`, `test_netplay_rb_session_reset.py`) laufen hier nicht: Ihre Hilfsprogramme übersetzen mit den lokalen Compilern nicht. Sie betreffen nicht geänderte Dateien.
 - Offen: Touch im recomp-ui-Menü auf dem Tablet.
+
+### Phase 8 – Eingang `game` und FSR geprüft
+- Der .pfx-Eingang `game` (Spielbild in Renderauflösung) hat in psxrecomp einen eigenen GL-Test `gl_pfx_game_input_test` (`runtime/tests/test_gl_pfx_game.c`). Ergebnis: 49 Prüfungen ohne Fehler, auf dem Aufrufer- und dem Render-Thread.
+  - Bei Skalierung 2 hat `game` 640×480, und eine Kopie davon ist bytegleich mit dem Normalbild.
+  - Nach einem Live-Wechsel auf Skalierung 1 hat `game` 320×240, das Fenster bleibt 640×480.
+  - `shaders/fsr.pfx` lädt beide Pässe und glättet die Treppenkanten bei 1x im 640×480-Fenster sichtbar, ohne Unschärfe.
+- Ältere Fehler der GL-Testgerüste in psxrecomp sind behoben. Alle 21 GL-, Vulkan- und Post-Effekt-Tests bestehen jetzt.
+  - Die Testskripte `run_gl_*.py` kennen jetzt den Include-Pfad `recomp-presentation-core/include`.
+  - `frame_gen.c` ist in `run_gl_render_thread.py` bedingt eingebunden, weil Upstream die Bildgenerierung entfernt hat.
+  - Gemeinsame schwache Testdoubles stehen in `tests/gl_fixture_runtime_doubles.c` (Capture, Breitbild, Latenzring, Zyklen, Zusatz-Slot).
+  - Die Fixture-Tests laufen auch mit dem geteilten System-SDL3; bisher verlangten sie das statische.
+  - `gl_dithering_test`: Seit unserem Commit d7638fcb („5 Bit in VRAM und Anzeige“) wird bei gelöschtem Dither-Bit auf 5 Bit gekürzt, statt dem Modus „aus“ zu gleichen. Die Erwartung prüft jetzt genau das.
+  - `gl_hd_texture_pack_test`: Die Prüfungen von Smooth motion sind entfernt, weil die Bildgenerierung zurückgebaut ist.
+  - `vk_depth24_authority_test`: Es fehlten zwei Variablen für die Backdrop-Streckung.
+  - `disasm_test` bindet den MIPS-Decoder-Core an.
+- Vom Nutzer so entschieden (2026-12-08): Die übrigen Upstream-Fehler der psxrecomp-Suite bleiben offen. Ein Gegenlauf ohne unsere Änderungen zeigt, dass keiner davon von uns kommt. Die Suite lief auf diesem Linux-Rechner mit 491 Tests:
+  - Nicht gebaut (21 Ziele): `depth24_present_hold_exec_test`, `gpu_textured_dot_nw_shift_exec_test`, `isc_store_test`, `memory_cd_register_mirror_test`, `missing_sbi_report_test`, `netplay_snap_ring_test`, `pgxp_untracked_store_test`, `pgxp_write_owned_store_test`, `psx_guest_cycle_scale_gate_test`, `psx_ram_runtime_map_test`, `render_pass_abort_test`, `render_pass_freeze_test`, `render_pass_ot_test`, `restore_edge_irq_replay_test`, `same_thread_rfe_k0_mode0..3`, `uncharged_span_test`, `ws_local_view_margin_test`, `ws_shared_split_ui_exec_test`. Ursachen: fehlende Includes (`recomp_image`, `recomp_mod/sha256.h`, `render_pass_replay.hpp`), `timespec_get` ohne C11-Modus und fehlende Symbole beim Linken.
+  - Fehlgeschlagen (36): `break_guest_vector_interp_test`, `build_manifest_test`, `codegen_host_handover_launcher_test`, `debug_input_route_test`, `display_history_test`, `display_ring_capture_test`, `execution_profile_test`, `gpu_gp0_history_guard_test`, `gpu_native_submission_test`, `gpu_render_pass_provenance_test`, `interp_mod_entry_guards_test`, `launch_disc_path_test`, `linux_tcc_bundle_smoke_test`, `menu_exit_teardown_test`, `mod_netplay_missing_plugin_test`, `mod_netplay_missing_renderer_test`, `mod_netplay_option_renderer_missing_test`, `mod_netplay_profile_options_test`, `mod_runtime_cache_test`, `mod_runtime_test`, `netplay_input_hist_test`, `observation_time_policy_test`, `overlay_compile_arch_test`, `overlay_compiler_path_test`, `perf_campaign_test`, `persisted_settings_paths_test`, `present_skip_cadence_guard_test`, `raw_ram_writers_test`, `resident_preparation_whole_job`, `rewind_toggle_combo_test`, `savestate_status_protocol_test`, `segment_miss_wiring_test`, `sio_jogcon_protocol_test`, `sio_negcon_protocol_multitap_test`, `sio_negcon_protocol_test`, `spu_block_audio`.
+- Der Capture-Modus nimmt das Bild vor Post-FX auf und taugt nicht zum Prüfen von Shadern.
+
+### Phase 8 – FSR im Spielmenü
+- Die neue Menüzeile „Upscaling“ ist `PSX_MENU_SESSION_POST_SHADER = 15` (`PSX_MENU_HOST_HAS_POST_SHADER_ROW`), in psxrecomp und recomp-ui. Sie speichert `video.post_shader` als `""`, `"builtin:fsr"` oder `"builtin:sharpen"` und lädt die Kette sofort neu. Eine eigene `.pfx`-Datei zeigt die Zeile als „Off“.
+- Fehler aus unserem Commit 5d3eb871 behoben: `ovl_look_row` rechnete den Tabellenindex als `setting - 6`. Weil der Wert 13 unbelegt ist, lag Dithering (14) hinter dem Tabellenende. Die Tabelle ordnet jetzt jede Zeile ausdrücklich ihrer Einstellung zu.
+- GL und GLES liefern dasselbe Bild. Der Test `gl_pfx_game_input_test` startet sich selbst ein zweites Mal mit einem OpenGL-ES-3.0-Kontext (Mesa liefert ES 3.2). Normalbild, FSR und Schärfen sind dort pixelgleich zu OpenGL 4.6.
+- Im echten Spiel (ITF 1, 1x, `PSX_POST_SHADER=builtin:fsr`) meldet das Log „post shader 'builtin:fsr' (2 passes)“.
