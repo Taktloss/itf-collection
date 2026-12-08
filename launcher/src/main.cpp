@@ -6,16 +6,19 @@
 //
 // Aufruf: itf-collection [--games-dir <ordner>] [--games-root <ordner>]
 //                        [--hidden] [--shot <png>]
-//                        [--autostart <id>] [--quit-after-game]
+//                        [--autostart <id>[,<id>...]] [--quit-after-game]
 //   --games-dir    Ordner mit <id>/<exe>, wird zuerst durchsucht (AppImage:
 //                  beschreibbarer Datenordner, siehe tools/appimage/AppRun)
 //   --games-root   Ordner mit <id>/build-release|build-dev/<exe>
 //                  (Standard: <exe-ordner>/../../games, also der Repo-Baum)
 //   --hidden       Fenster versteckt (automatische Tests)
 //   --shot <png>   nach dem ersten Aufbau einen Screenshot schreiben
-//   --autostart    Spiel <id> sofort starten (Tests)
+//   --autostart    Spiel <id> sofort starten; mit Liste nacheinander, dazwischen
+//                  das Menü (Wechsel-Test). Danach beenden. (Tests)
 //   --quit-after-game  nach dem Ende des Spiels beenden (Tests)
-//   -- <args...>   alles danach wird an das Spiel durchgereicht (Tests)
+// Ist nur ein Spiel installiert, startet es ohne Menü direkt.
+//   -- <args...>   alles danach wird an das Spiel durchgereicht, {id} wird
+//                  durch die Spiel-ID ersetzt (Tests)
 #include "games.h"
 
 #include <SDL3/SDL.h>
@@ -231,10 +234,30 @@ int main(int argc, char** argv) {
     int frame = 0;
     bool running = true;
     int pending_launch = -1;
+    std::vector<int> queue;  // --autostart: Spiele nacheinander
     if (!opt.autostart.empty()) {
+        std::string list = opt.autostart + ",";
+        for (size_t p = 0, q; (q = list.find(',', p)) != std::string::npos; p = q + 1) {
+            const std::string id = list.substr(p, q - p);
+            int found = -1;
+            for (int i = 0; i < (int)games.size(); i++)
+                if (id == games[i].meta->id && !games[i].exe_path.empty()) found = i;
+            if (found < 0) SDL_Log("itf-collection: --autostart %s nicht verfügbar", id.c_str());
+            else queue.push_back(found);
+        }
+        if (queue.size() > 1) opt.quit_after_game = false;  // erst nach dem letzten
+    } else {
+        // Nur ein Spiel installiert (nur eine Disc): direkt starten, ein Menü
+        // mit einem Eintrag hätte keinen Zweck. Endet das Spiel, endet auch
+        // die Collection (PLAN.md, Phase 7b).
+        int ready = 0, only = -1;
         for (int i = 0; i < (int)games.size(); i++)
-            if (opt.autostart == games[i].meta->id && !games[i].exe_path.empty()) pending_launch = i;
-        if (pending_launch < 0) SDL_Log("itf-collection: --autostart %s nicht verfügbar", opt.autostart.c_str());
+            if (!games[i].exe_path.empty()) { ready++; only = i; }
+        if (ready == 1) {
+            SDL_Log("itf-collection: nur %s installiert – direkter Start", games[only].meta->id);
+            pending_launch = only;
+            opt.quit_after_game = true;
+        }
     }
 
     while (running) {
@@ -308,11 +331,21 @@ int main(int argc, char** argv) {
         SDL_GL_SwapWindow(window);
         frame++;
 
+        // Autostart-Liste: jedes Spiel erst, nachdem das Menü wieder einige
+        // Bilder gezeigt hat (wie ein Wechsel von Hand).
+        static int queue_pos = 0, menu_frames = 0;
+        const bool from_queue = pending_launch < 0 && queue_pos < (int)queue.size();
+        if (from_queue && ++menu_frames > 6) { pending_launch = queue[queue_pos++]; menu_frames = 0; }
         if (pending_launch >= 0 && frame > 6) {
             bool quit = false;
-            run_game(games[pending_launch], window, opt.game_args, &quit);
+            std::vector<std::string> args = opt.game_args;
+            for (auto& a : args)
+                for (size_t p; (p = a.find("{id}")) != std::string::npos;)
+                    a.replace(p, 4, games[pending_launch].meta->id);
+            run_game(games[pending_launch], window, args, &quit);
             pending_launch = -1;
-            if (quit || opt.quit_after_game) running = false;
+            const bool queue_done = !queue.empty() && queue_pos >= (int)queue.size();
+            if (quit || opt.quit_after_game || queue_done) running = false;
         }
     }
 
