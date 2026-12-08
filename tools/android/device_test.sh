@@ -15,12 +15,20 @@
 #                                [--renderer opengl] [--serial <adb-gerät>]
 #                                [--no-install] [--env K=V ...] [--tag <name>]
 #                                [--settings <settings.toml>]
+#                                [--mod-state <state.toml>] [--pack <ordner>]
 # --no-install: APK nicht per adb installieren (z. B. Xiaomi blockiert
 #   „adb install“ ohne Mi-Konto); die App muss dann schon installiert sein.
 # --env K=V: zusätzliche Umgebungsvariable für die Runtime (mehrfach möglich,
 #   Werte ohne Komma). --tag: Ausgabe nach build/device-test/<spiel>-<test>-<tag>/.
 # --settings: andere Testeinstellungen (Standard: tests/settings-nearest.toml,
 #   Ausgabe ohne weiche Skalierung, deren Filter je GPU anders rundet).
+# --mod-state: diese Mod-Auswahl für den Lauf als mods/state.toml verwenden
+#   (die Auswahl auf dem Gerät wird gesichert und danach wiederhergestellt).
+# --pack: Texturpaket (Ordner mit replacements/ und dumps/) für den Lauf nach
+#   mods/texture-packs/device-test/ kopieren; "@PACK@" in --mod-state wird durch
+#   diesen Gerätepfad ersetzt. Dumps des Laufs landen in <ausgabe>/pack-dumps/.
+#   Mit --mod-state/--pack weichen die Bilder gewollt von der Referenz ab; der
+#   Vergleich läuft trotzdem und zeigt den Umfang.
 # --record-ref: Desktop-Referenz neu aufnehmen (sonst nur, wenn sie fehlt).
 #   Sie entsteht mit tools/capture_test.sh aus games/<spiel>/build-release
 #   unter testdata/<spiel>/device-<test>-<renderer>[-<settings>]/.
@@ -35,6 +43,7 @@ ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 PKG=org.itfcollection.app
 APK="$ROOT/android/build/ITF-Collection.apk"
 GAME="" DISC="" TEST=race100 RENDERER=opengl SERIAL="" INSTALL=1 TAG="" SETTINGS="" RECORD=0
+MOD_STATE="" PACK=""
 ENVS=("PSX_INTERNAL_RESOLUTION=${PSX_INTERNAL_RESOLUTION:-1x}")
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -48,6 +57,8 @@ while [ $# -gt 0 ]; do
         --tag) TAG=$2; shift 2 ;;
         --settings) SETTINGS=$2; shift 2 ;;
         --record-ref) RECORD=1; shift ;;
+        --mod-state) MOD_STATE=$2; shift 2 ;;
+        --pack) PACK=$2; shift 2 ;;
         *) echo "Unbekannte Option: $1" >&2; exit 2 ;;
     esac
 done
@@ -62,6 +73,8 @@ range=$(sed -n 's/^# smoke: from=\([0-9]*\) to=\([0-9]*\).*/\1 \2/p' "$SCRIPT" |
 DEFAULT_SETTINGS="$ROOT/games/$GAME/tests/settings-nearest.toml"
 SETTINGS=${SETTINGS:-$DEFAULT_SETTINGS}
 [ -f "$SETTINGS" ] || { echo "Fehler: Einstellungen fehlen: $SETTINGS" >&2; exit 2; }
+[ -z "$MOD_STATE" ] || [ -f "$MOD_STATE" ] || { echo "Fehler: Mod-Auswahl fehlt: $MOD_STATE" >&2; exit 2; }
+[ -z "$PACK" ] || [ -d "$PACK/replacements" ] || { echo "Fehler: Paket ohne replacements/: $PACK" >&2; exit 2; }
 REF="$ROOT/testdata/$GAME/device-$TEST-$RENDERER"
 [ "$SETTINGS" -ef "$DEFAULT_SETTINGS" ] || REF+="-$(basename -- "$SETTINGS" .toml)"
 
@@ -104,6 +117,21 @@ printf 'disc/%s\n' "$(basename -- "$DISC")" > "$OUT/disc.cfg"
 "${ADB[@]}" shell "chmod -R a+rX $TMP"
 G=files/games/$GAME
 "${ADB[@]}" shell "run-as $PKG sh -c 'rm -rf $G/disc $G/mc files/cap && mkdir -p $G/disc $G/mc files/cap && cp $TMP/*.cue $TMP/*.bin $G/disc/ && cp $TMP/settings.toml $TMP/disc.cfg $G/ && cp $TMP/script.txt files/'"
+DEV_PACK=$DATA/games/$GAME/mods/texture-packs/device-test
+STATE=$G/mods/state.toml
+if [ -n "$MOD_STATE" ]; then
+    sed "s#@PACK@#$DEV_PACK#g" "$MOD_STATE" > "$OUT/state.toml"
+    "${ADB[@]}" push -q "$OUT/state.toml" "$TMP/state.toml"
+    "${ADB[@]}" shell "chmod a+r $TMP/state.toml"
+    # Eigene Auswahl des Geräts sichern (auch „keine Datei“ merken).
+    "${ADB[@]}" shell "run-as $PKG sh -c 'mkdir -p $G/mods && rm -f $STATE.device-test-bak $STATE.device-test-none && { [ -f $STATE ] && cp $STATE $STATE.device-test-bak || touch $STATE.device-test-none; } && cp $TMP/state.toml $STATE'"
+fi
+if [ -n "$PACK" ]; then
+    "${ADB[@]}" shell "mkdir -p $TMP/pack"
+    "${ADB[@]}" push -q "$PACK/replacements" "$TMP/pack/"
+    "${ADB[@]}" shell "chmod -R a+rX $TMP/pack"
+    "${ADB[@]}" shell "run-as $PKG sh -c 'rm -rf $DEV_PACK && mkdir -p $DEV_PACK/dumps && cp -r $TMP/pack/replacements $DEV_PACK/'"
+fi
 
 echo "== Lauf ($TEST, $RENDERER, ${ENVS[*]})"
 "${ADB[@]}" logcat -c
@@ -129,6 +157,14 @@ grep -E "psxrecomp capture: done|Fatal signal|FATAL" "$OUT/logcat.txt" | sed 's/
 
 echo "== Ergebnis holen"
 "${ADB[@]}" shell "run-as $PKG sh -c 'cd files/cap && tar cf - .'" | tar xf - -C "$OUT"
+if [ -n "$MOD_STATE" ]; then
+    "${ADB[@]}" shell "run-as $PKG sh -c 'if [ -f $STATE.device-test-bak ]; then mv $STATE.device-test-bak $STATE; else rm -f $STATE; fi; rm -f $STATE.device-test-none'"
+fi
+if [ -n "$PACK" ]; then
+    mkdir -p "$OUT/pack-dumps"
+    "${ADB[@]}" shell "run-as $PKG sh -c 'cd $DEV_PACK/dumps && tar cf - .'" | tar xf - -C "$OUT/pack-dumps"
+    "${ADB[@]}" shell "run-as $PKG rm -rf $DEV_PACK"
+fi
 n=$(find "$OUT" -name 'frame_*.png' | wc -l)
 echo "== $n Bilder"
 python3 -I "$ROOT/tools/android/compare_frames.py" "$REF" "$OUT"
