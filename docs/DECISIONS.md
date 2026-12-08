@@ -149,6 +149,12 @@ Am 2026-12-06 vom Nutzer so gewählt (Phase 5).
 - **Grund:** 16:10-Bildschirme (u. a. das Testtablet) sollen ohne Ränder laufen. Die Automatik deckt beliebige Fenster ab, die festen Werte bleiben für reproduzierbare Darstellung.
 - **Verworfen:** nur 16:9/16:10 ohne Automatik; immer automatisch ohne Auswahl.
 
+### 2026-12-08 · Texturpaket-Import auf den Startseiten
+- **Entscheidung (Nutzer):** Import und Entfernen von Texturpaketen je Spiel auf der Collection-Startseite (Desktop) und der Android-Startseite, aus ZIP-Datei oder Ordner. Der Import schaltet „HD Texture Packs“ mit Ersatzbildern ein. psxrecomp und recomp-ui bleiben unverändert.
+- **Umsetzung:** gleiche Regeln in C++ (`launcher/src/texture_pack_*`) und Java (`TexturePackImport.java`), je mit Test. ZIP am Desktop mit eigenem kleinem Leser und **zlib** (ohnehin Abhängigkeit der Spiel-Builds); der zuerst geplante Inflate aus `stb_image.h` lehnt gültige Deflate-Daten ab. Unter Android `java.util.zip`.
+- **Verworfen:** Import im Spielmenü (Dateiauswahl in recomp-ui nötig, Änderungen an zwei Submodulen); nur Android; miniz (Download, unnötig neben zlib).
+- **Offen:** Am Desktop mit nur einem installierten Spiel gibt es keine Startseite (Direktstart), dort bleibt die Ordnerauswahl im Spiel-Launcher.
+
 ### 2026-12-08 · Bildinterpolation zurückgestellt
 - **Entscheidung (Nutzer):** Keine Interpolation in Phase 8. Beide Spiele bleiben bei ihren originalen 25 fps in der 3D-Szene (50 Hz Ausgabe, jedes Bild doppelt).
 - **Grund:** psxrecomp bietet nur noch die Geometrie-Interpolation mit spielspezifischem Szenen-Lieferanten (Objekte, Posen, Eckpunkte, Kamera). Für ITF müssten dafür Modell- und Kameradaten beider Spiele in allen Events zurückentwickelt werden. Die Upstream-Schnittstelle ist noch im Umbau.

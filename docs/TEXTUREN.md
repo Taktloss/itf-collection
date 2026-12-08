@@ -23,6 +23,34 @@ Beim ersten Einschalten legt der Launcher den Ordner an. Über **Open folder**
 öffnet er sich, **Change folder** wählt einen anderen Ordner (zum Beispiel ein
 heruntergeladenes Paket).
 
+## Paket importieren (Startseite)
+
+Ein fertiges Paket, etwa ein DuckStation-Paket für SLES-00333 oder SLES-02448,
+installiert die Startseite der Collection mit einem Klick, am PC wie unter
+Android:
+
+1. Bei dem Spiel **Texturpaket importieren…** (Android: **Texturpaket…**)
+   wählen.
+2. **ZIP-Datei** oder **Ordner** wählen.
+3. Die Startseite kopiert die Bilder nach `replacements/` und schaltet
+   **HD Texture Packs** mit **Load replacements** ein. Die Karte zeigt dann
+   „Texturen: eigenes Paket“. Das Paket wirkt beim nächsten Spielstart.
+
+**Entfernen** löscht das Paket wieder und schaltet das Mod aus. Eigene Dumps
+in `dumps/` bleiben bei beidem erhalten. Ein Spiel hat immer höchstens ein
+Paket; ein neuer Import ersetzt das alte.
+
+Was übernommen wird: Enthält das Paket einen Ordner `replacements/`, dessen
+Inhalt; sonst alle Bilder (ein gemeinsamer oberster Ordner wie `SLES-02448/`
+fällt weg). Dazu eine `config.yaml` im Paketstamm. Nicht möglich sind 7z- und
+RAR-Archive, verschlüsselte ZIPs und ZIPs über 4 GB: vorher selbst entpacken
+und den Ordner wählen.
+
+Am PC gibt es die Startseite nur, wenn beide Spiele installiert sind. Mit nur
+einem Spiel startet die Collection direkt; dann bleibt der Weg über die
+Mods-Liste im Spiel-Launcher (**Select Texture Pack Folder**, danach
+**Load replacements** einschalten).
+
 ## Texturen dumpen
 
 1. In der Mods-Liste des Spiels **HD Texture Packs** einschalten.
@@ -57,8 +85,9 @@ passen meist nicht.
   ES). Mit Vulkan oder dem Software-Renderer bleibt die Originalgrafik; dumpen
   geht dort trotzdem.
 - **Android:** Der Ordner liegt im privaten Bereich der App
-  (`files/games/<spiel>/mods/texture-packs/`). Ohne Entwicklerzugang kommt man
-  dort noch nicht hin; ein Import über die Startseite fehlt.
+  (`files/games/<spiel>/mods/texture-packs/`). Pakete kommen über den Import
+  auf der Startseite hinein; an die Dumps kommt man ohne Entwicklerzugang
+  nicht heran.
 - Ersatztexturen ändern nur die Darstellung. Zeiten, Weiten und Spielstände
   bleiben gleich.
 - Mehr zum Format: `psxrecomp/docs/HD_TEXTURE_PACKS.md` und
