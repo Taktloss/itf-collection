@@ -27,6 +27,7 @@
 #include "games.h"
 #include "graphics_presets.h"
 #include "shared_settings.h"
+#include "texture_pack_import.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
@@ -38,9 +39,12 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
 
+#include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -202,6 +206,65 @@ Options parse_args(int argc, char** argv) {
     return o;
 }
 
+// Texturpaket-Import (docs/TEXTUREN.md). Die Systemdialoge melden sich über
+// einen Callback, ggf. auf einem anderen Thread; die Hauptschleife holt die
+// Wahl ab und importiert in einem eigenen Thread.
+struct TextureImport {
+    std::mutex mutex;
+    std::string picked;      // gewählte Datei/Ordner, vom Dialog gesetzt
+    int picked_game = -1;
+    int dialog_game = -1;    // Spiel, für das gerade ein Dialog offen ist
+    std::thread worker;
+    std::atomic<bool> busy{false}, finished{false};
+    std::atomic<size_t> done{0}, total{0};
+    int game = -1;
+    std::string result;      // Meldung des letzten Imports
+    std::vector<bool> present;
+};
+
+void SDLCALL on_texture_pick(void* userdata, const char* const* files, int) {
+    auto* t = static_cast<TextureImport*>(userdata);
+    std::lock_guard<std::mutex> lock(t->mutex);
+    if (files && files[0]) {
+        t->picked = files[0];
+        t->picked_game = t->dialog_game;
+    } else if (!files) {
+        t->result = std::string("Auswahl fehlgeschlagen: ") + SDL_GetError();
+    }
+    t->dialog_game = -1;
+}
+
+void texture_refresh(TextureImport& t, const std::vector<GameEntry>& games) {
+    t.present.assign(games.size(), false);
+    for (size_t i = 0; i < games.size(); i++)
+        if (!games[i].exe_path.empty())
+            t.present[i] = texture_pack_present(games[i].exe_dir, games[i].meta->serial);
+}
+
+void texture_start(TextureImport& t, const std::vector<GameEntry>& games, int game,
+                   const std::string& source) {
+    if (t.worker.joinable()) t.worker.join();
+    t.game = game;
+    t.done = 0;
+    t.total = 0;
+    t.finished = false;
+    t.busy = true;
+    const GameEntry g = games[game];
+    t.worker = std::thread([&t, g, source]() {
+        std::string error;
+        size_t images = 0;
+        const bool ok = texture_pack_import(
+            source, g.exe_dir, g.meta->serial,
+            [&t](size_t d, size_t n) { t.done = d; t.total = n; }, error, &images);
+        std::lock_guard<std::mutex> lock(t.mutex);
+        t.result = ok ? "Texturpaket für " + std::string(g.meta->title) + " übernommen (" +
+                            std::to_string(images) + " Bilder). Wirkt beim nächsten Start."
+                      : "Texturpaket nicht übernommen: " + error;
+        SDL_Log("itf-collection: %s", t.result.c_str());
+        t.finished = true;
+    });
+}
+
 void apply_style() {
     ImGuiStyle& s = ImGui::GetStyle();
     ImGui::StyleColorsDark();
@@ -284,6 +347,9 @@ int main(int argc, char** argv) {
     presets_load(presets, games);
     presets_refresh(presets, opt.config_dir);
 
+    TextureImport tex;
+    texture_refresh(tex, games);
+
     int frame = 0;
     bool running = true;
     int pending_launch = -1;
@@ -337,10 +403,37 @@ int main(int argc, char** argv) {
         ImGui::TextDisabled("Spiel wählen. Disc und Einstellungen stellst du im Spiel ein.");
         ImGui::Separator();
 
-        const float card_h = 96.0f * scale;
+        // Fertigen Import abholen, gewählte Quelle starten.
+        if (tex.finished.exchange(false)) {
+            if (tex.worker.joinable()) tex.worker.join();
+            tex.busy = false;
+            texture_refresh(tex, games);
+        }
+        {
+            std::string picked;
+            int picked_game = -1;
+            {
+                std::lock_guard<std::mutex> lock(tex.mutex);
+                picked.swap(tex.picked);
+                picked_game = tex.picked_game;
+                tex.picked_game = -1;
+            }
+            if (!picked.empty() && picked_game >= 0 && !tex.busy)
+                texture_start(tex, games, picked_game, picked);
+        }
+        bool dialog_open;
+        {
+            std::lock_guard<std::mutex> lock(tex.mutex);
+            dialog_open = tex.dialog_game >= 0;
+        }
+        const bool tex_busy = tex.busy || dialog_open;
+        static int tex_popup_game = -1;
+        bool open_import_popup = false, open_remove_popup = false;
+
         for (int i = 0; i < (int)games.size(); i++) {
             const GameEntry& g = games[i];
             const bool ready = !g.exe_path.empty();
+            const float card_h = (ready ? 136.0f : 96.0f) * scale;
             ImGui::PushID(i);
             ImGui::BeginChild("card", ImVec2(0, card_h), ImGuiChildFlags_Borders);
             ImGui::BeginDisabled(!ready);
@@ -354,8 +447,85 @@ int main(int argc, char** argv) {
             ImGui::TextDisabled("%s · %s · %s", g.meta->year, g.meta->serial,
                                 ready ? "bereit" : "nicht gebaut (Disc fehlt?)");
             ImGui::EndDisabled();
+            if (ready) {
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextUnformatted(i < (int)tex.present.size() && tex.present[i]
+                                           ? "Texturen: eigenes Paket" : "Texturen: original");
+                ImGui::SameLine();
+                ImGui::BeginDisabled(tex_busy);
+                if (ImGui::SmallButton("Texturpaket importieren...")) {
+                    tex_popup_game = i;
+                    open_import_popup = true;
+                }
+                ImGui::SameLine();
+                ImGui::BeginDisabled(i >= (int)tex.present.size() || !tex.present[i]);
+                if (ImGui::SmallButton("Entfernen")) {
+                    tex_popup_game = i;
+                    open_remove_popup = true;
+                }
+                ImGui::EndDisabled();
+                ImGui::EndDisabled();
+            }
             ImGui::EndChild();
             ImGui::PopID();
+        }
+
+        if (open_import_popup) ImGui::OpenPopup("Texturpaket importieren");
+        if (open_remove_popup) ImGui::OpenPopup("Texturpaket entfernen");
+        if (ImGui::BeginPopupModal("Texturpaket importieren", nullptr,
+                                   ImGuiWindowFlags_AlwaysAutoResize)) {
+            const int gi = tex_popup_game;
+            ImGui::Text("Texturpaket für %s wählen:", games[gi].meta->title);
+            ImGui::TextDisabled("ZIP-Datei oder Ordner (z. B. ein DuckStation-Paket für %s).",
+                                games[gi].meta->serial);
+            if (gi < (int)tex.present.size() && tex.present[gi])
+                ImGui::TextColored(ImVec4(0.95f, 0.75f, 0.20f, 1.0f),
+                                   "Das vorhandene Texturpaket wird ersetzt. Eigene Dumps bleiben.");
+            auto pick = [&](bool folder) {
+                {
+                    std::lock_guard<std::mutex> lock(tex.mutex);
+                    tex.dialog_game = gi;
+                }
+                if (folder) {
+                    SDL_ShowOpenFolderDialog(on_texture_pick, &tex, window, nullptr, false);
+                } else {
+                    static const SDL_DialogFileFilter filters[] = {{"ZIP-Archiv", "zip"}};
+                    SDL_ShowOpenFileDialog(on_texture_pick, &tex, window, filters, 1, nullptr, false);
+                }
+                ImGui::CloseCurrentPopup();
+            };
+            if (ImGui::Button("ZIP-Datei...")) pick(false);
+            ImGui::SameLine();
+            if (ImGui::Button("Ordner...")) pick(true);
+            ImGui::SameLine();
+            if (ImGui::Button("Abbrechen")) ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+        }
+        if (ImGui::BeginPopupModal("Texturpaket entfernen", nullptr,
+                                   ImGuiWindowFlags_AlwaysAutoResize)) {
+            const int gi = tex_popup_game;
+            ImGui::Text("Texturpaket von %s entfernen? Eigene Dumps bleiben.", games[gi].meta->title);
+            if (ImGui::Button("Entfernen")) {
+                std::string error;
+                const bool ok = texture_pack_remove(games[gi].exe_dir, games[gi].meta->serial, error);
+                std::lock_guard<std::mutex> lock(tex.mutex);
+                tex.result = ok ? "Texturpaket von " + std::string(games[gi].meta->title) +
+                                      " entfernt. Wirkt beim nächsten Start."
+                                : "Texturpaket nicht entfernt: " + error;
+                texture_refresh(tex, games);
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Abbrechen")) ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+        }
+        if (tex.busy) {
+            const size_t total = tex.total, done = tex.done;
+            ImGui::ProgressBar(total ? (float)done / (float)total : 0.0f, ImVec2(-1, 0),
+                               "Texturpaket wird importiert...");
+        } else {
+            std::lock_guard<std::mutex> lock(tex.mutex);
+            if (!tex.result.empty()) ImGui::TextWrapped("%s", tex.result.c_str());
         }
 
         if (!presets.presets.empty()) {
@@ -380,7 +550,7 @@ int main(int argc, char** argv) {
         }
 
         ImGui::Spacing();
-        const bool can_play = selected >= 0 && !games[selected].exe_path.empty();
+        const bool can_play = selected >= 0 && !games[selected].exe_path.empty() && !tex_busy;
         ImGui::BeginDisabled(!can_play);
         if (ImGui::Button("Spielen", ImVec2(200 * scale, 0))) pending_launch = selected;
         ImGui::EndDisabled();
@@ -410,7 +580,7 @@ int main(int argc, char** argv) {
         static int queue_pos = 0, menu_frames = 0;
         const bool from_queue = pending_launch < 0 && queue_pos < (int)queue.size();
         if (from_queue && ++menu_frames > 6) { pending_launch = queue[queue_pos++]; menu_frames = 0; }
-        if (pending_launch >= 0 && frame > 6) {
+        if (pending_launch >= 0 && frame > 6 && !tex.busy) {
             bool quit = false;
             std::vector<std::string> args = opt.game_args;
             for (auto& a : args)
@@ -426,6 +596,7 @@ int main(int argc, char** argv) {
         }
     }
 
+    if (tex.worker.joinable()) tex.worker.join();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();
