@@ -90,6 +90,15 @@ int main() {
     targets({"C:/a.png"}, &ok);
     check(!ok, "rejects_absolute (C:)");
 
+    // Laufwerksangabe mitten im Pfad: unter Windows ersetzt sie beim
+    // Zusammensetzen den Paketordner (Schreiben außerhalb).
+    targets({"pack/replacements/C:/evil.png"}, &ok);
+    check(!ok, "rejects_drive_segment (C:/)");
+    targets({"pack/replacements/D:evil.png"}, &ok);
+    check(!ok, "rejects_drive_segment (D:name)");
+    targets({"top\\C:\\Users\\x\\evil.png"}, &ok);
+    check(!ok, "rejects_drive_segment (Backslash)");
+
     targets({"readme.txt"}, &ok, &err);
     check(!ok && err.find("keine Bilder") != std::string::npos, "rejects_no_images");
 

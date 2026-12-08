@@ -222,6 +222,41 @@ int main() {
     ok = texture_pack_import((root / "bad.zip").string(), game.string(), serial, nullptr, err);
     check(!ok && fs::exists(pack / "replacements/z.png"), "bad_crc");
 
+    // locked_old_pack: Das alte Paket lässt sich nur teilweise löschen
+    // (Datei gesperrt bzw. Ordner schreibgeschützt). Der Import darf das alte
+    // Paket nicht halb zerstört zurücklassen.
+#ifndef _WIN32
+    {
+        const fs::path gl = make_game(root, "gamel", true);
+        const fs::path pl = gl / "mods/texture-packs" / serial;
+        write_file(pl / "replacements/a.png", text("A"));
+        write_file(pl / "replacements/sub/b.png", text("B"));
+        write_file(pl / "config.yaml", text("old\n"));
+        fs::permissions(pl / "replacements/sub", fs::perms::owner_write, fs::perm_options::remove);
+        write_zip(root / "new.zip", {{"n.png", text("N")}});
+        ok = texture_pack_import((root / "new.zip").string(), gl.string(), serial, nullptr, err);
+        const bool old_intact = read_text(pl / "replacements/a.png") == "A" &&
+                                read_text(pl / "replacements/sub/b.png") == "B" &&
+                                read_text(pl / "config.yaml") == "old\n";
+        const bool new_in_place = read_text(pl / "replacements/n.png") == "N" &&
+                                  !fs::exists(pl / "replacements/a.png") && !fs::exists(pl / "config.yaml");
+        check((ok && new_in_place) || (!ok && old_intact), "locked_old_pack: alt ganz oder neu ganz");
+        std::error_code ec;
+        for (auto& d : {pl / "replacements/sub", pl / "replacements.old/sub"})
+            fs::permissions(d, fs::perms::owner_all, fs::perm_options::add, ec);
+    }
+#endif
+
+    // invalid_utf8_name: Namen ohne UTF-8 (alte Windows-ZIP-Werkzeuge) dürfen
+    // keinen Absturz auslösen, nur eine Meldung oder einen normalen Import.
+    {
+        const fs::path gu = make_game(root, "gameu", true);
+        write_zip(root / "cp437.zip", {{"replacements/\x9A" "bersetzung.png", text("U")}});
+        err.clear();
+        ok = texture_pack_import((root / "cp437.zip").string(), gu.string(), serial, nullptr, err);
+        check(ok || !err.empty(), "invalid_utf8_name: kein Absturz, Meldung bei Fehler");
+    }
+
     // remove
     ok = texture_pack_remove(game.string(), serial, err);
     state = read_text(game / "mods/state.toml");

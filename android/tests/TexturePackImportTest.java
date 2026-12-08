@@ -101,6 +101,9 @@ public final class TexturePackImportTest {
         check(rejected("replacements/../../evil.png") != null, "rejects_dotdot");
         check(rejected("/etc/a.png") != null, "rejects_absolute (/)");
         check(rejected("C:/a.png") != null, "rejects_absolute (C:)");
+        check(rejected("pack/replacements/C:/evil.png") != null, "rejects_drive_segment (C:/)");
+        check(rejected("pack/replacements/D:evil.png") != null, "rejects_drive_segment (D:name)");
+        check(rejected("top\\C:\\Users\\x\\evil.png") != null, "rejects_drive_segment (Backslash)");
         String err = rejected("readme.txt");
         check(err != null && err.contains("keine Bilder"), "rejects_no_images");
 
@@ -236,6 +239,49 @@ public final class TexturePackImportTest {
         check(!ok && !new File(game, "mods/evil.png").exists() && !new File(root, "evil.png").exists()
                 && !new File(game, "evil.png").exists(), "rejects_dotdot_zip: abgelehnt, nichts geschrieben");
         check(new File(pack, "replacements/z.png").isFile(), "rejects_dotdot_zip: Paket unverändert");
+
+        // unsupported_entry: verschlüsselter Eintrag -> deutsche Meldung, Paket unverändert
+        File enc = new File(root, "enc.zip");
+        zip(enc, "replacements/ok.png", text("O"), "replacements/e.png", text("E"));
+        byte[] bytes = Files.readAllBytes(enc.toPath());
+        for (int i = 0; i + 4 <= bytes.length; i++) {
+            int sig = (bytes[i] & 0xff) | (bytes[i + 1] & 0xff) << 8 | (bytes[i + 2] & 0xff) << 16
+                    | (bytes[i + 3] & 0xff) << 24;
+            if (sig == 0x04034b50) bytes[i + 6] |= 1;
+            if (sig == 0x02014b50) bytes[i + 8] |= 1;
+        }
+        Files.write(enc.toPath(), bytes);
+        lastError = "";
+        try (TexturePackImport.Source src = TexturePackImport.zipSource(enc)) {
+            ok = importOk(src, game, serial);
+        } catch (IOException e) {
+            ok = false;
+            lastError = e.getMessage();
+        }
+        check(!ok && lastError.contains("nicht unterstützt"), "unsupported_entry: Meldung (" + lastError + ")");
+        check(new File(pack, "replacements/z.png").isFile() && !new File(pack, "replacements/ok.png").exists(),
+                "unsupported_entry: Paket unverändert");
+
+        // locked_old_pack: altes Paket nur teilweise löschbar -> alt ganz oder neu ganz
+        File gl = makeGame(root, "gamel", true);
+        File pl = new File(gl, "mods/texture-packs/" + serial);
+        write(new File(pl, "replacements/a.png"), text("A"));
+        write(new File(pl, "replacements/sub/b.png"), text("B"));
+        write(new File(pl, "config.yaml"), text("old\n"));
+        new File(pl, "replacements/sub").setWritable(false);
+        File newZip = new File(root, "new.zip");
+        zip(newZip, "n.png", text("N"));
+        try (TexturePackImport.Source src = TexturePackImport.zipSource(newZip)) {
+            ok = importOk(src, gl, serial);
+        }
+        boolean oldIntact = readText(new File(pl, "replacements/a.png")).equals("A")
+                && readText(new File(pl, "replacements/sub/b.png")).equals("B")
+                && readText(new File(pl, "config.yaml")).equals("old\n");
+        boolean newInPlace = readText(new File(pl, "replacements/n.png")).equals("N")
+                && !new File(pl, "replacements/a.png").exists() && !new File(pl, "config.yaml").exists();
+        check((ok && newInPlace) || (!ok && oldIntact), "locked_old_pack: alt ganz oder neu ganz");
+        new File(pl, "replacements/sub").setWritable(true);
+        new File(pl, "replacements.old/sub").setWritable(true);
 
         // remove
         TexturePackImport.removePack(game, serial);

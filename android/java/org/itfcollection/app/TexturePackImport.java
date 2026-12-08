@@ -13,6 +13,7 @@ import java.util.Enumeration;
 import java.util.List;
 import java.util.Locale;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
 
 /**
@@ -86,7 +87,8 @@ final class TexturePackImport {
                 throw new IOException("Unzulässiger Pfad im Paket: " + path);
             List<String> seg = new ArrayList<>();
             for (String part : p.split("/", -1)) {
-                if (part.equals("..")) throw new IOException("Unzulässiger Pfad im Paket: " + path);
+                // ".." und Laufwerksangaben („C:“) mitten im Pfad.
+                if (part.equals("..") || part.contains(":")) throw new IOException("Unzulässiger Pfad im Paket: " + path);
                 if (!part.isEmpty() && !part.equals(".")) seg.add(part);
             }
             if (seg.isEmpty()) continue;
@@ -225,7 +227,12 @@ final class TexturePackImport {
 
     /** ZIP-Datei; der Aufrufer schließt die Quelle (try-with-resources). */
     static Source zipSource(File zip) throws IOException {
-        final ZipFile z = new ZipFile(zip);
+        final ZipFile z;
+        try {
+            z = new ZipFile(zip);
+        } catch (ZipException e) {
+            throw unsupported("ZIP-Datei", e);
+        }
         return new Source() {
             @Override
             public List<String> paths() {
@@ -239,7 +246,13 @@ final class TexturePackImport {
             public InputStream open(String path) throws IOException {
                 ZipEntry e = z.getEntry(path);
                 if (e == null) throw new IOException("Eintrag fehlt: " + path);
-                return z.getInputStream(e);
+                if (e.getMethod() != ZipEntry.STORED && e.getMethod() != ZipEntry.DEFLATED)
+                    throw unsupported("Eintrag " + path, null);
+                try {
+                    return z.getInputStream(e);
+                } catch (ZipException ex) {
+                    throw unsupported("Eintrag " + path, ex);
+                }
             }
 
             @Override
@@ -274,6 +287,11 @@ final class TexturePackImport {
                 return new FileInputStream(new File(root, path));
             }
         };
+    }
+
+    private static IOException unsupported(String what, Exception cause) {
+        return new IOException(what + ": nicht unterstützt (verschlüsselt, unbekannte Kompression "
+                + "oder ungültiger Name)" + (cause != null ? " – " + cause.getMessage() : ""));
     }
 
     // ---- Import und Entfernen -------------------------------------------------
@@ -347,30 +365,53 @@ final class TexturePackImport {
         List<Copy> copies = plan(src.paths());
         File pack = packDir(gameDir, serial);
         File tmp = new File(pack, "replacements.import-tmp");
+        File replacements = new File(pack, "replacements");
+        File old = new File(pack, "replacements.old");
+        File config = new File(pack, "config.yaml");
+        File configNew = new File(pack, "config.yaml.new");
+        File configOld = new File(pack, "config.yaml.old");
+        // Reste eines früheren, unterbrochenen Imports.
         deleteTree(tmp);
+        deleteTree(old);
+        configNew.delete();
+        configOld.delete();
         if (!tmp.mkdirs()) throw new IOException("Paketordner lässt sich nicht anlegen: " + pack);
         int done = 0, images = 0;
         boolean hasConfig = false;
         try {
             for (Copy c : copies) {
-                boolean config = c.target.equals("config.yaml");
-                File target = config ? new File(tmp, ".config.yaml")
+                boolean isConfig = c.target.equals("config.yaml");
+                File target = isConfig ? configNew
                         : new File(tmp, c.target.substring("replacements/".length()));
-                copy(src.open(c.source), target);
-                hasConfig |= config;
-                if (!config) images++;
+                try {
+                    copy(src.open(c.source), target);
+                } catch (ZipException e) {
+                    throw unsupported("Eintrag " + c.source, e);
+                }
+                hasConfig |= isConfig;
+                if (!isConfig) images++;
                 if (progress != null) progress.update(++done, copies.size());
             }
-            // Umschalten: altes replacements/ weg, Zwischenordner an seine Stelle.
-            File config = new File(pack, "config.yaml");
-            config.delete();
-            if (hasConfig && !new File(tmp, ".config.yaml").renameTo(config))
-                throw new IOException("config.yaml lässt sich nicht übernehmen.");
-            File replacements = new File(pack, "replacements");
-            deleteTree(replacements);
-            if (!tmp.renameTo(replacements)) throw new IOException("Paket lässt sich nicht übernehmen.");
+            // Tausch: Altes zur Seite, Neues an seine Stelle, Altes danach
+            // löschen. Bei einem Fehler zurückrollen; das alte Paket bleibt ganz.
+            boolean hadConfig = config.exists(), hadReplacements = replacements.exists();
+            if (hadConfig && !config.renameTo(configOld))
+                throw new IOException("config.yaml lässt sich nicht ersetzen.");
+            if (hadReplacements && !replacements.renameTo(old)) {
+                if (hadConfig) configOld.renameTo(config);
+                throw new IOException("Altes Paket lässt sich nicht ersetzen.");
+            }
+            if (!tmp.renameTo(replacements)) {
+                if (hadReplacements) old.renameTo(replacements);
+                if (hadConfig) configOld.renameTo(config);
+                throw new IOException("Paket lässt sich nicht übernehmen.");
+            }
+            if (hasConfig) configNew.renameTo(config);
+            deleteTree(old);
+            configOld.delete();
         } catch (IOException e) {
             deleteTree(tmp);
+            configNew.delete();
             throw e;
         }
         writeState(gameDir, true);

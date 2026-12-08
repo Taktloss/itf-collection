@@ -60,7 +60,9 @@ bool texture_pack_plan(const std::vector<std::string>& paths, std::vector<PackCo
             const size_t end = p.find('/', start);
             const std::string part = p.substr(start, end == std::string::npos ? std::string::npos
                                                                                : end - start);
-            if (part == "..") {
+            // ".." und Laufwerksangaben („C:“) mitten im Pfad: unter Windows
+            // würde das Zusammensetzen den Paketordner verlassen.
+            if (part == ".." || part.find(':') != std::string::npos) {
                 error = "Unzulässiger Pfad im Paket: " + path;
                 return false;
             }

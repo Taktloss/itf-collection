@@ -85,7 +85,9 @@ std::string hd_textures_bundled_version(const std::string& game_dir) {
     return versions.size() == 1 ? versions[0] : std::string();
 }
 
-bool texture_pack_present(const std::string& game_dir, const std::string& serial) {
+namespace {
+
+bool present_impl(const std::string& game_dir, const std::string& serial) {
     std::vector<PackCopy> copies;
     std::vector<std::string> paths;
     std::string error;
@@ -97,9 +99,9 @@ bool texture_pack_present(const std::string& game_dir, const std::string& serial
     return !paths.empty() && texture_pack_plan(paths, copies, error);
 }
 
-bool texture_pack_import(const std::string& source, const std::string& game_dir,
-                         const std::string& serial, const ImportProgress& progress,
-                         std::string& error, size_t* image_count) {
+bool import_impl(const std::string& source, const std::string& game_dir,
+                 const std::string& serial, const ImportProgress& progress,
+                 std::string& error, size_t* image_count) {
     const bool zip = is_zip(source);
     std::vector<std::string> paths;
     std::map<std::string, ZipEntry> zip_entries;
@@ -134,7 +136,17 @@ bool texture_pack_import(const std::string& source, const std::string& game_dir,
 
     const fs::path pack = pack_dir(game_dir, serial);
     const fs::path tmp = pack / "replacements.import-tmp";
+    const fs::path replacements = pack / "replacements";
+    const fs::path old = pack / "replacements.old";
+    const fs::path config = pack / "config.yaml";
+    const fs::path config_new = pack / "config.yaml.new";
+    const fs::path config_old = pack / "config.yaml.old";
+    // Reste eines früheren, unterbrochenen Imports.
     fs::remove_all(tmp, ec);
+    fs::remove_all(old, ec);
+    fs::remove(config_new, ec);
+    fs::remove(config_old, ec);
+    ec.clear();
     fs::create_directories(tmp, ec);
     if (ec) {
         error = "Paketordner lässt sich nicht anlegen: " + pack.u8string();
@@ -143,6 +155,7 @@ bool texture_pack_import(const std::string& source, const std::string& game_dir,
     auto fail = [&]() {
         std::error_code ignored;
         fs::remove_all(tmp, ignored);
+        fs::remove(config_new, ignored);
         return false;
     };
 
@@ -156,37 +169,53 @@ bool texture_pack_import(const std::string& source, const std::string& game_dir,
             error = "Datei lässt sich nicht lesen: " + c.source;
             return fail();
         }
-        // Ersatzbilder in den Zwischenordner, config.yaml dorthin als Datei
-        // „config.yaml“ neben replacements/ (erst nach dem Umbenennen).
-        const bool config = c.target == "config.yaml";
-        const fs::path target = config ? tmp / ".config.yaml"
-                                       : tmp / u8(c.target.substr(std::string("replacements/").size()));
+        const bool is_config = c.target == "config.yaml";
+        const fs::path target = is_config ? config_new
+                                          : tmp / u8(c.target.substr(std::string("replacements/").size()));
         if (!write_bytes(target, data.data(), data.size(), error)) return fail();
-        has_config |= config;
-        images += config ? 0 : 1;
+        has_config |= is_config;
+        images += is_config ? 0 : 1;
         if (progress) progress(++done, copies.size());
     }
 
-    // Umschalten: altes replacements/ weg, Zwischenordner an seine Stelle.
-    const fs::path config_tmp = tmp / ".config.yaml";
-    const fs::path config = pack / "config.yaml";
-    fs::remove(config, ec);
-    if (has_config) {
-        fs::rename(config_tmp, config, ec);
-        if (ec) { error = "config.yaml lässt sich nicht übernehmen."; return fail(); }
+    // Tausch: Altes zur Seite (umbenennen geht auch, wenn einzelne Dateien
+    // gesperrt sind), Neues an seine Stelle, Altes erst danach löschen. Bei
+    // einem Fehler wird zurückgerollt; das alte Paket bleibt ganz.
+    const bool had_config = fs::exists(config, ec);
+    const bool had_replacements = fs::exists(replacements, ec);
+    if (had_config) {
+        fs::rename(config, config_old, ec);
+        if (ec) { error = "config.yaml lässt sich nicht ersetzen: " + ec.message(); return fail(); }
     }
-    fs::remove_all(pack / "replacements", ec);
-    fs::rename(tmp, pack / "replacements", ec);
+    auto restore_config = [&]() {
+        std::error_code ignored;
+        if (had_config) fs::rename(config_old, config, ignored);
+    };
+    if (had_replacements) {
+        fs::rename(replacements, old, ec);
+        if (ec) {
+            error = "Altes Paket lässt sich nicht ersetzen: " + ec.message();
+            restore_config();
+            return fail();
+        }
+    }
+    fs::rename(tmp, replacements, ec);
     if (ec) {
         error = "Paket lässt sich nicht übernehmen: " + ec.message();
+        std::error_code ignored;
+        if (had_replacements) fs::rename(old, replacements, ignored);
+        restore_config();
         return fail();
     }
+    if (has_config) fs::rename(config_new, config, ec);
+    std::error_code ignored;
+    fs::remove_all(old, ignored);
+    fs::remove(config_old, ignored);
     if (image_count) *image_count = images;
     return update_state(game_dir, true, error);
 }
 
-bool texture_pack_remove(const std::string& game_dir, const std::string& serial,
-                         std::string& error) {
+bool remove_impl(const std::string& game_dir, const std::string& serial, std::string& error) {
     const fs::path pack = pack_dir(game_dir, serial);
     std::error_code ec;
     fs::remove_all(pack / "replacements", ec);
@@ -196,4 +225,39 @@ bool texture_pack_remove(const std::string& game_dir, const std::string& serial,
         return false;
     }
     return update_state(game_dir, false, error);
+}
+
+}  // namespace
+
+// Dateisystem-Ausnahmen (z. B. Namen ohne gültiges UTF-8 unter Windows)
+// werden zur Meldung, statt den Launcher zu beenden.
+bool texture_pack_present(const std::string& game_dir, const std::string& serial) {
+    try {
+        return present_impl(game_dir, serial);
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
+bool texture_pack_import(const std::string& source, const std::string& game_dir,
+                         const std::string& serial, const ImportProgress& progress,
+                         std::string& error, size_t* image_count) {
+    try {
+        return import_impl(source, game_dir, serial, progress, error, image_count);
+    } catch (const std::exception& e) {
+        error = std::string("Ungültiger Dateiname im Paket (") + e.what() + ").";
+        std::error_code ignored;
+        fs::remove_all(pack_dir(game_dir, serial) / "replacements.import-tmp", ignored);
+        return false;
+    }
+}
+
+bool texture_pack_remove(const std::string& game_dir, const std::string& serial,
+                         std::string& error) {
+    try {
+        return remove_impl(game_dir, serial, error);
+    } catch (const std::exception& e) {
+        error = e.what();
+        return false;
+    }
 }
