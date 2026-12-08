@@ -54,6 +54,8 @@ endif()
 # Projektcode im Spiel: Touch-Tasten (eingebautes Mod-Plugin itf.touch) und,
 # mit recomp-ui, das große Spielmenü auch für eine Disc (shared/menu).
 set(ITF_EXTRAS "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/input/touch/itf_touch.c")
+# Widescreen (Mod-Plugin itf.widescreen, experimentell, standardmäßig aus).
+list(APPEND ITF_EXTRAS "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/video/itf_widescreen.c")
 if(ITF_WITH_RECOMP_UI)
     list(APPEND ITF_EXTRAS "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/menu/itf_game_menu.c")
 endif()

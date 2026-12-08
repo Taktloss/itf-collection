@@ -1,0 +1,23 @@
+format_version = 6
+id = "itf.enhancement.widescreen"
+version = "1.0.0"
+name = "Widescreen"
+author = "ITF Collection"
+description = "Zeigt das Spiel in 16:9 mit breiterem Blickfeld. Experimentell, standardmäßig aus. Wirkt ab dem nächsten Spielstart."
+resolver = "declarative"
+save_compatibility = "shared"
+
+[[target]]
+game_id = "SLES-00333"
+
+[[feature]]
+id = "widescreen"
+name = "Widescreen 16:9"
+description = "Breiteres Blickfeld in 16:9. Menüs und Videos bleiben 4:3. Nur Darstellung, Zeiten und Weiten ändern sich nicht."
+group = "Grafik"
+channel = "experimental"
+default_enabled = false
+
+[[plugin]]
+feature = "widescreen"
+id = "itf.widescreen"

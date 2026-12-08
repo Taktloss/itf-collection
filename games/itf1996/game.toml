@@ -34,6 +34,9 @@ known_crc32 = [
 seeds = "seeds/ghidra_funcs.txt"
 out_dir = "generated"
 strict = true
+# Haken für das Widescreen-Mod (shared/video/itf_widescreen.c): markiert die
+# Bodenfläche der Rennszenen als Hintergrund. Ohne aktives Mod wirkungslos.
+mod_instruction_sites = ["0x80054720"]
 
 [runtime]
 window_title = "International Track & Field Recompiled"
@@ -43,6 +46,32 @@ overlay_cache = true
 [video]
 renderer = "opengl"
 aspect_ratio = "4:3"
+
+# Widescreen ist ein Mod (itf.enhancement.widescreen, standardmäßig aus).
+# Diese Werte wirken nur, wenn das Mod 16:9 wählt; bei 4:3 ist der Rand null
+# und der Code verhält sich wie das Original. Änderungen brauchen eine
+# Neuerzeugung von generated/.
+[widescreen]
+# Bilder mit GTE-Geometrie gelten als Spielszene (breit), reine 2D-Bilder
+# (Menüs, Titel) bleiben 4:3 mit Rändern.
+gte_game_mode = true
+
+[widescreen.cull]
+auto_screen_x = true
+# Aus psxrecomp-analyze --scan-widescreen (ITF prüft 256 und 320 breit).
+screen_w_imms = ["0x100", "0x101", "0x102", "0x140", "0x141"]
+screen_h_imms = ["0xC0", "0xC1", "0xC2", "0xFB", "0xFC", "0xFD", "0xFF", "0x100"]
+# 0x80055478 wählt Stadionteile (u. a. Tribünen) per Begrenzungskugel aus:
+# Bildschirm-X des Mittelpunkts ± Radius gegen ± Halbbreite, die Halbbreite
+# lädt lh $a2, 0($s5). Im breiten Modus wird aus 256 dann 256 + Rand.
+clip_edge_x_load_sites = ["0x800556BC"]
+clip_edge_width = 256
+# 0x8006FF10 und 0x80070700 (Modellzeichner) legen vor jedem Modell die
+# Bildbreite 512 in den Scratchpad. Die Unterteilung 0x80079F84, die u. a. die
+# Bahn zeichnet, verwirft Teilvierecke außerhalb von Bildmitte ± Breite/2. Im
+# breiten Modus wird daraus 512 + 2·Rand; der Spielwert selbst bleibt.
+clip_width_load_sites = ["0x8006FFC0", "0x800707B0"]
+clip_width = 512
 
 [controller]
 default_mode = "digital"

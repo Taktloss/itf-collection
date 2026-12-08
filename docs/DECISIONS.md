@@ -138,3 +138,14 @@ Am 2026-12-06 vom Nutzer so gewählt (Phase 5).
 - **Grund:** Wunsch des Nutzers, FSR einstellbarer zu machen, damit es auf dem Tablet wieder flüssig läuft (Kosten von EASU wachsen mit der Ausgabeauflösung).
 - **Abweichung vom Vorschlag:** Vorgeschlagen war eine eigene Zeile „FSR-Qualität“. Als Werte in „Upscaling“ braucht es keinen neuen Menüschlüssel, keinen neuen Einstellungsschlüssel und keine Änderung an Presets oder Launcher; `post_shader` bleibt der einzige Schalter.
 - **Verworfen:** Eigener Schärfe-Regler (vom Nutzer nicht gewählt).
+
+### 2026-12-08 · Widescreen als experimentelles Mod, zuerst ITF 1
+- **Entscheidung:** Widescreen kommt als Plugin `itf.widescreen` in einem vorinstallierten Mod-Paket, Kanal `experimental`, standardmäßig aus. Eingeschaltet wird es in der Mods-Liste des Launchers und wirkt ab dem nächsten Spielstart. Zuerst nur ITF 1, jedes Event wird per Aufnahme geprüft. ITF 2 folgt erst, wenn ITF 1 gut aussieht.
+- **Grund:** psxrecomp lässt Widescreen nur über ein vertrauenswürdiges Plugin pro Spiel zu (`psx_mod_set_fixed_display_aspect`); die Runtime klemmt andere Wege auf 4:3. Die Rand-Anpassungen (`[widescreen.cull]`) sind pro Spiel zu prüfen.
+- **Verworfen:** Beide Spiele zugleich (doppelte Prüfarbeit, bevor klar ist, ob es taugt); eigene Zeile im Spielmenü (mehr Arbeit in Runtime und recomp-ui, wirkt ohnehin erst nach Neustart).
+
+### 2026-12-08 · Neuer psxrecomp-Schlüssel `clip_width_load_sites`
+- **Entscheidung:** psxrecomp bekommt den Cull-Schlüssel `[widescreen.cull] clip_width_load_sites` (mit `clip_width`). Eine geladene volle, mittig liegende Bildbreite `W` wird im breiten Modus zu `W + 2·Rand`. ITF 1 nutzt ihn an den zwei Stellen, an denen die Modellzeichner die Breite 512 für die Unterteilung der Bahn laden. Die Änderung liegt als eigener Commit im psxrecomp-Submodul.
+- **Grund:** Die Unterteilung prüft `Bildmitte ± Breite/2`. `clip_edge_x_load_sites` macht aus `W` nur `W + m` und kennt nur eine Breite (256 für die Tribünen). Den Spielwert 0x800DB284 selbst zu ändern hat im Test Nebenwirkungen gezeigt (weiße Läufer).
+- **Verworfen:** Spielwert per Plugin überschreiben (Nebenwirkungen, wirkt auch dort, wo 4:3 gilt); `clip_edge` umdeuten (würde andere Spiele ändern).
+

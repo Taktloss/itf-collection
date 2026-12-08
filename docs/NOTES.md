@@ -588,3 +588,41 @@ Frische Kopie des Linux-Pakets, Spiele mit Testvorlage, disc.cfg und leeren Memo
 - Nebenbefunde: Der Tonstrom läuft mit 44,1 kHz, das Gerät mit 48 kHz (Mixerweg statt Low-Latency). Der SDL3-Teil von psxrecomp reicht die angeforderte Puffergröße nicht an SDL weiter (`psx_sdl_audio.cpp`); am Desktop ohne Folgen, weil SDLs Vorgabe gleich ist. Das Panel kann 50 Hz, die Runtime taktet auf 144 Hz mit Wanduhr.
 - FSR-Stufen (DECISIONS): `fsr_balanced` (0,75) und `fsr_performance` (0,5). GL- und GLES-Bild stimmen überein (`gl_pfx_game_input_test`). Die Bildrate auf dem Pad 6 ist noch nicht gemessen.
 - Bestehende Baufehler im psxrecomp-Runtime-Ordner, unabhängig von Phase 8: 15 Testziele bauen nicht (u. a. fehlende Header `render_pass_replay.hpp`, `recomp_mod/sha256.h`); `menu_exit_teardown_test` und `menu_launcher_callbacks_test` scheitern an `host_overlay.c` (`readlink`, `sigprocmask` ohne Deklaration). Mit und ohne die FSR-Änderung gleich.
+
+### Phase 8 – Widescreen ITF 1 (Zwischenstand)
+- Aufbau: Plugin `itf.widescreen` (`shared/video/itf_widescreen.c`) im Paket `itf.enhancement.widescreen` (Format 6, Kanal `experimental`, aus). Das Feld `channel` je Feature braucht `format_version = 6`, sonst ignoriert die Runtime das Manifest. Testläufe schalten es mit `tools/capture_test.sh --mod-state games/itf1996/tests/mods_widescreen.toml` ein (neue Option; ohne sie startet der Test mit leerer Mod-Auswahl statt der des Build-Ordners).
+- Ohne weiteres zeigte psxrecomp auch das Rennen nur 4:3 mit Rändern: ITF hat keine Sprite-Tags, die Szenenerkennung hielt alles für 2D. `[widescreen] gte_game_mode = true` behebt das. Rennen und Stadion sind breit, Titel, Eventauswahl, Hilfetext und Ergebnis bleiben 4:3.
+- `auto_screen_x` allein fand nichts, weil ITF auch 256 breit prüft. `psxrecomp-analyze --scan-widescreen` liefert `screen_w_imms`/`screen_h_imms`; damit werden 18 Vergleiche geweitet (`psx_ws_cull_slti`).
+- **Offen:** An den neuen Rändern fehlen große Bahn- und Tribünenflächen (schwarze Keile). Ohne Wirkung blieben: `psx_mod_set_native_wide_projection_correction(1)`, PGXP an, die geweiteten Vergleiche. Ursache noch unbekannt: entweder verwirft der Spielcode diese Polygone an einer weiteren Stelle, oder die GPU verwirft sie wegen zu großer Ausdehnung.
+- 4:3 bleibt unverändert (Rauchtest bestanden), die 100-m-Zeit im 16:9-Lauf ist gleich (8,44 s).
+- **Messung der Löcher (Dev-Build, Debug-Server `ws_census`, `wtrace`):**
+  - ITF zeigt 512 Pixel breit, Koordinaten um die Mitte (−256…+256); 16:9 legt je Seite 85 dazu (`x_margin` 85).
+  - Die GPU verwirft nichts: kein Polygon ist 1024 oder breiter. Die Bahnkacheln rechts enden bei xmax ≈ 400, obwohl das Bild bis 341 reicht. Sie werden gar nicht abgeschickt.
+  - Geschrieben werden die Bahnpakete (RAM 0x000C5000–0x000C7000) vom 3D-Zeichner 0x80077098; aufgerufen per Funktionszeiger aus 0x8006FF10 (Rücksprung 0x8007062C). Ein zweiter Zeichner gleicher Bauart liegt bei 0x8007A40C.
+  - Beide Zeichner verwerfen ein Polygon nach `RTPT`, wenn das GTE-FLAG Bit 31 zeigt (`cfc2 $v0,$31` + `bltz`, 36 Stellen). Versuch: diese Sprünge im breiten Modus per `branch_keep_sites` aufheben. Ergebnis: es kommen deutlich mehr übersättigte Polygone an (8 → ~25 je Bild), am rechten Rand aber kein zusätzliches, das Bild bleibt gleich. Wieder entfernt.
+  - Zwischenschluss damals: Die Auswahl passiert vor dem Zeichner.
+- **Weitersuche (Schreibspur auf 0x800BA090, die der Modellzeichner 0x8006FF10 vor jedem Aufruf beschreibt; `ra` zeigt den Aufrufer):**
+  - Je Bild etwa 46 Modelle aus 0x80055E90 (8 zufällig gesetzte Deko-Objekte, ohne Prüfung), 0x80055478 (11+4), 0x8005606C, 0x80055AD4 und 0x80030634 (je ein festes Objekt, ohne Prüfung). Der Modellzeichner selbst zeichnet jedes Modell ganz.
+  - 0x80055478 wählt Stadionteile in zwei Stufen aus: zuerst Bitmasken einer vorberechneten Sichtbarkeitstabelle je Kameraposition (0x800970B4; kein Bit → Sprung 0x80055564 zum Verwerfen), dann ein Kugeltest im Bildraum (Mittelpunkt ± Radius gegen ± Halbbreite, `lh $a2, 0($s5)` bei 0x800556BC lädt 256).
+  - **Übernommen:** `clip_edge_x_load_sites = ["0x800556BC"]`, `clip_edge_width = 256`. Die Tribüne oben links ist danach vollständig.
+  - **Verworfen:** Masken umgehen (`branch_keep_sites` 0x80055564): Dann erscheinen Anlagen anderer Disziplinen (Sprunggrube, Matte) im Innenraum. Die Masken legen also auch fest, was zur Szene gehört.
+  - **Verworfen:** FLAG-Sprünge aufheben, zusammen mit `precise_nclip`, `nclip_exact_sites` (24 `blez` nach NCLIP in beiden Zeichnern, im Plugin gebunden), Projektionskorrektur und PGXP. Links kommen dann übersättigte Bahnkacheln an (xmin −1024), rechts keine einzige; das Bild bleibt gleich.
+  - **Offen:** die Bahnlöcher rechts. Die Bahn kommt nicht aus 0x80055478 (dessen Eingriffe ändern dort nichts). Rechts wird sie noch an einer unbekannten Stelle im Zeichner oder davor verworfen. `screen_w_imms` und `projection_correction` haben keine sichtbare Wirkung gezeigt; die Bildbreiten stehen noch in game.toml, die Projektionskorrektur ist wieder entfernt.
+- **Ursache der Bahnlöcher gefunden (2026-12-08):**
+  - Die Bahn kommt nicht aus 0x80077098, sondern aus der Unterteilung 0x80079F84 (rekursiv, Blätter 0x80079EF8/0x8007A40C, Ecken vorab in den Scratchpad gerechnet).
+  - Sie verwirft ein Teilviereck, wenn alle vier Ecken rechts von `OFX + B/2` liegen (0x8007A008), links von `OFX − B/2` (0x8007A03C), dazu oben/unten mit `OFY ± H/2` und nahe Z.
+  - `B` und `H` legt der Modellzeichner vor jedem Modell in den Scratchpad (`0x1F800004/8`). Er lädt sie aus 0x800DB284/0x800DB288 (512/240): `lw` bei 0x8006FFC0 und im zweiten Modellzeichner bei 0x800707B0. Die Werte schreibt 0x8006FB34/0x8006FB48; gelesen werden sie auch an anderen Stellen (u. a. 0x800724E4 für die Bildmitte).
+  - Beleg: Im Dev-Build per `write_ram` 0x800DB284 = 682 (512 + 2·85) gesetzt. Die Bahn rechts und die Wiese links sind danach fast geschlossen. Nebenwirkung: zwei Läufer wurden weiß. Den Spielwert selbst zu ändern scheidet also aus; geweitet werden darf nur das Laden in den Modellzeichnern.
+  - `clip_edge_x_load_sites` passt nicht: Es macht aus `W` nur `W + m` und kennt nur eine Breite (256 für die Tribünen). Hier wird die volle, mittig liegende Breite gebraucht: `B → B + 2m`.
+- **Behoben (2026-12-08):**
+  - Neuer psxrecomp-Schlüssel `[widescreen.cull] clip_width_load_sites` mit `clip_width`: Eine geladene volle Breite `W` wird im breiten Modus zu `W + 2·Rand`, andere Werte bleiben, bei 4:3 keine Wirkung. Umgesetzt in Codegen, Runtime (`gpu.c`), Dirty-RAM-Interpreter und Overlay-Vorspann, mit Tests und Doku (`docs/WIDESCREEN.md`, `docs/config_schema.md`).
+  - ITF 1: `clip_width_load_sites = ["0x8006FFC0", "0x800707B0"]`, `clip_width = 512`. Die Bahn rechts und die Wiese links sind geschlossen.
+  - **Senkrechte schwarze Bänder** (Bild 5400/5500 rechts, 5700 unten): keine verworfene Geometrie. Unter jede Rennszene legt das Spiel eine flache Bodenfläche (GP0 0x28) von genau −256…+256. Sie wird jedes Bild bei 0x80054720 (`jal 0x8006EA4C`) eingehängt, Paket 0x80104C54 bzw. +0x18. Das Plugin `itf.widescreen` markiert sie dort per Instruktions-Haken (`[recompiler] mod_instruction_sites = ["0x80054720"]`) mit `gpu_ws_tag_background_prim`; psxrecomp zieht sie im breiten Bild über die volle Breite.
+  - Ergebnis 100 m: alle Rennbilder bis zum Rand gefüllt, Zeit unverändert 8,44 s. 4:3-Rauchtest bestanden (ITF 1 und ITF 2, Software und OpenGL).
+  - `tools/build_all.sh` schreibt `psxrecomp/overlay_toolchain/` bei jedem Bau neu (Hunderte geänderte Dateien im Submodul). Das gehört nicht in Commits.
+  - psxrecomp-Tests: 26 schlagen fehl, unabhängig von dieser Änderung (u. a. `mod_function_replacement_codegen_test`, `mod_immediate_codegen_test` auch ohne sie gegengeprüft). Die betroffenen Tests (`ws_cull_edge_*`, Overlay-Shim, Overlay-Callbacks, Fehler-Exit) laufen.
+- **Offen:**
+  - Das Event-Menü zeigt im breiten Modus rechts und links Lücken im Kachelmuster. Es zählt wegen der 3D-Figuren als Spielszene. Unverändert gegenüber vorher.
+  - Oben rechts im Startbild (Bild 5100) bleibt neben der äußeren Bahn ein kleines schwarzes Dreieck.
+  - Geprüft ist nur der 100-m-Lauf; die anderen Events stehen aus.
+
