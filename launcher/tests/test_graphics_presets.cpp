@@ -25,7 +25,7 @@ int main() {
     const std::string base = "settings_format = 2\n\n[audio]\nvolume = 80\n";
     const std::string a = graphics_presets_apply(base, p[2]);
     check(a.find("[audio]\nvolume = 80") != std::string::npos, "andere Abschnitte bleiben");
-    check(a.find("post_shader = \"builtin:fsr\"") != std::string::npos, "Wert geschrieben");
+    check(a.find("post_shader = \"builtin:sharpen\"") != std::string::npos, "Wert geschrieben");
     check(graphics_presets_match(p, a) == 2, "Handy erkannt");
 
     // Vorhandene Zeilen ersetzt, fremde Schlüssel bleiben, Kommentar egal.

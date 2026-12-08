@@ -38,7 +38,8 @@ post_shader = "builtin:sharpen"
 crt_filter = "raw"
 scanlines = false
 
-# Auf Android beim ersten Start gesetzt.
+# Auf Android beim ersten Start gesetzt. Schärfen statt FSR 1: FSR schafft
+# das Xiaomi Pad 6 (2880×1800) nur mit 40 statt 50 fps (docs/NOTES.md).
 [handy]
 label = "Handy"
 internal_resolution = "2x"
@@ -46,7 +47,7 @@ dynamic_resolution = false
 geometry_correction = true
 perspective_texturing = true
 antialiasing_mode = "off"
-post_shader = "builtin:fsr"
+post_shader = "builtin:sharpen"
 crt_filter = "raw"
 scanlines = false
 

@@ -123,7 +123,18 @@ Am 2026-12-06 vom Nutzer so gewählt (Phase 5).
 - **Entscheidung:** Vier Presets (Original, Scharf, Handy, Retro) stehen in `shared/graphics_presets.toml`. Das ist die einzige Quelle für drei Stellen: die Menüzeile „Preset“ im Spiel (psxrecomp liest die Datei neben der EXE), die Auswahl „Grafik“ im Desktop-Launcher und die Schaltfläche „Grafik“ auf der Android-Startseite. Ein Preset schreibt nur seine `[video]`-Werte; danach lässt sich jede Zeile einzeln ändern, dann heißt es „Eigene“ bzw. „Custom“. Auf Android ist beim ersten Start „Handy“ gesetzt. Inhalte:
   - Original: 1x, PGXP aus, kein AA, Dithering wie Konsole, kein Upscaling, kein CRT.
   - Scharf: 4x, PGXP an, FXAA, Schärfen.
-  - Handy: 2x, PGXP an, FSR 1, kein AA.
+  - Handy: 2x, PGXP an, Schärfen, kein AA. (Zuerst FSR 1; auf dem Tablet zu langsam, siehe Eintrag unten.)
   - Retro: 1x, CRT-Filter mit Scanlines, Dithering wie Konsole.
 - **Grund:** Eine Datei hält Launcher, Android und Spiel gleich. Das Menü-ABI bekommt nur die Namen (`preset_count`, `preset_label`), keine Werte.
 - **Verworfen:** Presets fest im Code von psxrecomp, im Launcher und in Java (dreimal pflegen); Presets nur im Launcher.
+
+### 2026-12-08 · Preset „Handy“ mit Schärfen statt FSR 1
+- **Entscheidung:** „Handy“ nutzt `builtin:sharpen` statt `builtin:fsr`. FSR bleibt im Spielmenü wählbar.
+- **Grund:** Auf dem Xiaomi Pad 6 (Adreno 650, 2880×1800) läuft ITF 2 mit 2x und FSR dauerhaft nur mit 40 fps (0,80x), der Ton reißt dadurch ab. Mit 2x und Schärfen sind es 50 fps (1,00x). Teuer ist der EASU-Pass von FSR in voller Bildschirmauflösung.
+- **Verworfen:** FSR mit gedeckelter Ausgabeauflösung (psxrecomp-Änderung, Ergebnis ungewiss); „Handy“ nur mit 1x.
+
+### 2026-12-08 · FSR 1 in Qualitätsstufen
+- **Entscheidung:** psxrecomp bekommt die eingebauten Ketten `builtin:fsr_balanced` und `builtin:fsr_performance`. EASU und RCAS rechnen dort nur auf 75 % bzw. 50 % des Spielbereichs, ein Kopier-Pass streckt das Ergebnis bilinear aufs Fenster. Die Stufen stehen als weitere Werte in der Spielmenüzeile „Upscaling“: Off, FSR 1, FSR 1 Balanced, FSR 1 Performance, Sharpen.
+- **Grund:** Wunsch des Nutzers, FSR einstellbarer zu machen, damit es auf dem Tablet wieder flüssig läuft (Kosten von EASU wachsen mit der Ausgabeauflösung).
+- **Abweichung vom Vorschlag:** Vorgeschlagen war eine eigene Zeile „FSR-Qualität“. Als Werte in „Upscaling“ braucht es keinen neuen Menüschlüssel, keinen neuen Einstellungsschlüssel und keine Änderung an Presets oder Launcher; `post_shader` bleibt der einzige Schalter.
+- **Verworfen:** Eigener Schärfe-Regler (vom Nutzer nicht gewählt).
