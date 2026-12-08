@@ -149,6 +149,12 @@ Am 2026-12-06 vom Nutzer so gewählt (Phase 5).
 - **Grund:** 16:10-Bildschirme (u. a. das Testtablet) sollen ohne Ränder laufen. Die Automatik deckt beliebige Fenster ab, die festen Werte bleiben für reproduzierbare Darstellung.
 - **Verworfen:** nur 16:9/16:10 ohne Automatik; immer automatisch ohne Auswahl.
 
+### 2026-12-08 · Bildinterpolation zurückgestellt
+- **Entscheidung (Nutzer):** Keine Interpolation in Phase 8. Beide Spiele bleiben bei ihren originalen 25 fps in der 3D-Szene (50 Hz Ausgabe, jedes Bild doppelt).
+- **Grund:** psxrecomp bietet nur noch die Geometrie-Interpolation mit spielspezifischem Szenen-Lieferanten (Objekte, Posen, Eckpunkte, Kamera). Für ITF müssten dafür Modell- und Kameradaten beider Spiele in allen Events zurückentwickelt werden. Die Upstream-Schnittstelle ist noch im Umbau.
+- **Verworfen:** eigene Bildüberblendung (Upstream bewusst entfernt, erzeugt Geisterbilder); Spiel schneller laufen lassen (ändert Spiellogik-Timing, verboten).
+- **Später möglich:** Lieferant zuerst für ein Event (100 m, ITF 2), wenn die Upstream-Schnittstelle fertig ist.
+
 ### 2026-12-08 · Texturtausch über das psxrecomp-Mod „HD Texture Packs“
 - **Entscheidung:** Der Texturtausch aus PLAN.md (8.4) nutzt das vorhandene psxrecomp-Mod `psx.enhancement.hd-textures` unverändert: Ordner `mods/texture-packs/<Spiel-ID>/` mit `dumps/` und `replacements/`, DuckStation-Format, Dump-Modus inklusive. Die Collection liefert keine Ersatztexturen mit. Vom Nutzer so gewählt.
 - **Grund:** Funktioniert in beiden Spielen ohne eigenen Code, auch unter GLES auf Android; Pakete im DuckStation-Format sind austauschbar.

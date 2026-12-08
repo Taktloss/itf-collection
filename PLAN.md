@@ -304,6 +304,7 @@ PS1-Szene → [interne Auflösung ×N] → [Geometrie/Texturen] → Ausgabe-Puff
 **8.4 Weitere Verbesserungen**
 - **Widescreen** pro Spiel: Kamera-FOV patchen, HUD an 4:3 verankert lassen. Bei Track & Field mit festem Stadion-Blickwinkel gut machbar, aber pro Event zu prüfen.
 - **60 fps bzw. Bildinterpolation:** nur Darstellung, nie Spiellogik (Wertungen hängen an Frames, siehe Phase 4).
+  **Ist (2026-12-08):** zurückgestellt. Beide Spiele zeichnen mit 25 fps; Interpolation ginge nur über einen eigenen Szenen-Lieferanten für psxrecomps Geometrie-Interpolation (docs/DECISIONS.md).
 - **Textur-Austausch:** Ordner `textures/<serial>/` für eigene, hochaufgelöste Texturen (Hash der Original-Textur → PNG). Dazu ein Dump-Modus, der alle Texturen als PNG speichert.
 - Kürzere Ladezeiten, sofern der Release-Build das zulässt.
 
