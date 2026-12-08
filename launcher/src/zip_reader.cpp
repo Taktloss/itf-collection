@@ -5,19 +5,10 @@
 #include <filesystem>
 #include <fstream>
 
-// Nur der Inflate-Teil von stb_image wird gebraucht; PNG zieht ihn mit.
-#if defined(__GNUC__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wunused-function"
-#endif
-#define STB_IMAGE_STATIC
-#define STBI_ONLY_PNG
-#define STBI_NO_STDIO
-#define STB_IMAGE_IMPLEMENTATION
-#include "stb_image.h"
-#if defined(__GNUC__)
-#pragma GCC diagnostic pop
-#endif
+// Inflate über zlib (inflateInit2 mit -15 = rohes Deflate wie in ZIP).
+// Der Inflate aus stb_image.h lehnt gültige Ströme ab („bad huffman code“),
+// siehe Test import_zip_zlib_deflate.
+#include <zlib.h>
 
 namespace {
 
@@ -149,10 +140,19 @@ bool zip_read(const std::string& zip_path, const ZipEntry& entry, std::vector<un
         data = std::move(raw);
     } else {
         data.assign((size_t)entry.size, 0);
-        const int n = entry.size == 0 ? 0
-            : stbi_zlib_decode_noheader_buffer((char*)data.data(), (int)data.size(),
-                                               (const char*)raw.data(), (int)raw.size());
-        if (n != (int)entry.size) {
+        z_stream z{};
+        if (inflateInit2(&z, -15) != Z_OK) {
+            error = "Eintrag " + entry.name + ": Entpacker lässt sich nicht starten.";
+            return false;
+        }
+        z.next_in = raw.data();
+        z.avail_in = (uInt)raw.size();
+        z.next_out = data.data();
+        z.avail_out = (uInt)data.size();
+        const int status = inflate(&z, Z_FINISH);
+        const uint64_t produced = z.total_out;
+        inflateEnd(&z);
+        if (status != Z_STREAM_END || produced != entry.size) {
             error = "Eintrag " + entry.name + ": lässt sich nicht entpacken.";
             return false;
         }

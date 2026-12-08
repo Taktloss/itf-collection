@@ -1,8 +1,7 @@
 // zip_reader.h – kleiner ZIP-Leser für den Texturpaket-Import.
 //
 // Liest das Zentralverzeichnis und entpackt Einträge mit den Methoden
-// „stored“ (0) und „deflate“ (8); Inflate kommt aus stb_image.h
-// (recomp-ui). Kein ZIP64, keine Verschlüsselung: beides meldet einen Fehler.
+// „stored“ (0) und „deflate“ (8, über zlib). Kein ZIP64, keine Verschlüsselung: beides meldet einen Fehler.
 #pragma once
 
 #include <cstdint>

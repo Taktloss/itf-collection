@@ -7,6 +7,8 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
 
+#include <zlib.h>
+
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -38,12 +40,38 @@ static Bytes random_bytes(size_t n, unsigned seed) {
 static void put16(Bytes& o, uint32_t v) { o.push_back(v & 0xff); o.push_back((v >> 8) & 0xff); }
 static void put32(Bytes& o, uint32_t v) { put16(o, v & 0xffff); put16(o, v >> 16); }
 
+// Dünn besetzte Daten (wie Texturen mit viel Transparenz), mit zlib roh
+// komprimiert: Solche Ströme lehnte der Inflate aus stb_image.h ab
+// („bad huffman code“), echte ZIP-Werkzeuge erzeugen sie aber.
+static Bytes sparse_bytes(size_t n) {
+    unsigned s = 12345;
+    auto rnd = [&]() { s = s * 1103515245u + 12345u; return s >> 16; };
+    Bytes b(n);
+    for (auto& c : b) c = rnd() % 50 == 0 ? (unsigned char)(rnd() & 0xff) : 0;
+    return b;
+}
+
+static Bytes zlib_raw_deflate(const Bytes& in, int level) {
+    z_stream z{};
+    deflateInit2(&z, level, Z_DEFLATED, -15, 8, Z_DEFAULT_STRATEGY);
+    Bytes out(deflateBound(&z, (uLong)in.size()));
+    z.next_in = (Bytef*)in.data();
+    z.avail_in = (uInt)in.size();
+    z.next_out = out.data();
+    z.avail_out = (uInt)out.size();
+    deflate(&z, Z_FINISH);
+    out.resize(out.size() - z.avail_out);
+    deflateEnd(&z);
+    return out;
+}
+
 struct TestEntry {
     std::string name;
     Bytes data;
     bool deflate = false;
     uint32_t flags = 0;
     bool corrupt = false;  // ein Datenbyte nach der CRC-Berechnung ändern
+    int zlib_level = 0;    // >0: mit zlib statt stb_image_write komprimieren
 };
 
 static void write_zip(const fs::path& path, const std::vector<TestEntry>& entries) {
@@ -51,7 +79,9 @@ static void write_zip(const fs::path& path, const std::vector<TestEntry>& entrie
     for (const auto& e : entries) {
         const uint32_t crc = zip_crc32(e.data.data(), e.data.size());
         Bytes payload = e.data;
-        if (e.deflate) {
+        if (e.zlib_level > 0) {
+            payload = zlib_raw_deflate(e.data, e.zlib_level);
+        } else if (e.deflate) {
             int len = 0;
             unsigned char* z = stbi_zlib_compress((unsigned char*)e.data.data(), (int)e.data.size(), &len, 8);
             payload.assign(z + 2, z + len - 4);  // zlib-Kopf und Adler-32 weg: rohes Deflate
@@ -59,14 +89,14 @@ static void write_zip(const fs::path& path, const std::vector<TestEntry>& entrie
         }
         if (e.corrupt) payload[payload.size() / 2] ^= 0x55;
         const uint32_t offset = (uint32_t)out.size();
-        put32(out, 0x04034b50); put16(out, 20); put16(out, e.flags); put16(out, e.deflate ? 8 : 0);
+        put32(out, 0x04034b50); put16(out, 20); put16(out, e.flags); put16(out, e.deflate || e.zlib_level ? 8 : 0);
         put16(out, 0); put16(out, 0); put32(out, crc); put32(out, (uint32_t)payload.size());
         put32(out, (uint32_t)e.data.size()); put16(out, (uint32_t)e.name.size()); put16(out, 0);
         out.insert(out.end(), e.name.begin(), e.name.end());
         out.insert(out.end(), payload.begin(), payload.end());
 
         put32(central, 0x02014b50); put16(central, 20); put16(central, 20); put16(central, e.flags);
-        put16(central, e.deflate ? 8 : 0); put16(central, 0); put16(central, 0); put32(central, crc);
+        put16(central, e.deflate || e.zlib_level ? 8 : 0); put16(central, 0); put16(central, 0); put32(central, crc);
         put32(central, (uint32_t)payload.size()); put32(central, (uint32_t)e.data.size());
         put16(central, (uint32_t)e.name.size()); put16(central, 0); put16(central, 0);
         put16(central, 0); put16(central, 0); put32(central, 0); put32(central, offset);
@@ -135,6 +165,17 @@ int main() {
     check(state.find("replacements = \"true\"") != std::string::npos, "import_zip_deflate: Ersatzbilder an");
     check(texture_pack_present(game.string(), serial), "import_zip_deflate: present");
     check(!fs::exists(pack / "replacements.import-tmp"), "import_zip_deflate: kein Zwischenordner");
+
+    // import_zip_zlib_deflate
+    const fs::path gamez = make_game(root, "gamez", true);
+    const Bytes sparse = sparse_bytes(3277);
+    TestEntry ze{"replacements/s.png", sparse};
+    ze.zlib_level = 1;
+    write_zip(root / "zlib.zip", {ze});
+    ok = texture_pack_import((root / "zlib.zip").string(), gamez.string(), serial, nullptr, err);
+    if (!ok) std::printf("  %s\n", err.c_str());
+    check(ok && read_file(gamez / "mods/texture-packs" / serial / "replacements/s.png") == sparse,
+          "import_zip_zlib_deflate");
 
     // import_folder
     const fs::path game2 = make_game(root, "game2", true);

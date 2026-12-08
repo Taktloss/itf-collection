@@ -15,6 +15,8 @@ endif()
 
 find_package(SDL3 REQUIRED CONFIG)
 find_package(OpenGL REQUIRED)
+# zlib: Entpacken von Texturpaketen (ZIP). Die Spiele brauchen es ohnehin.
+find_package(ZLIB REQUIRED)
 
 add_executable(itf-collection
     src/main.cpp
@@ -31,7 +33,7 @@ add_executable(itf-collection
     ${RUI_THIRD}/imgui/backends/imgui_impl_opengl3.cpp
 )
 target_include_directories(itf-collection PRIVATE src ${RUI_THIRD} ${RUI_THIRD}/imgui)
-target_link_libraries(itf-collection PRIVATE SDL3::SDL3 OpenGL::GL)
+target_link_libraries(itf-collection PRIVATE SDL3::SDL3 OpenGL::GL ZLIB::ZLIB)
 if(WIN32)
     set_target_properties(itf-collection PROPERTIES WIN32_EXECUTABLE ON)
 endif()
@@ -60,3 +62,4 @@ target_include_directories(launcher_texture_rules_test PRIVATE src)
 add_executable(launcher_texture_import_test tests/test_texture_pack_import.cpp
     src/texture_pack_import.cpp src/zip_reader.cpp src/texture_pack_rules.cpp)
 target_include_directories(launcher_texture_import_test PRIVATE src ${RUI_THIRD})
+target_link_libraries(launcher_texture_import_test PRIVATE ZLIB::ZLIB)
