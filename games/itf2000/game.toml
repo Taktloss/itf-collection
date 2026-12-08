@@ -52,6 +52,10 @@ aspect_ratio = "4:3"
 
 [controller]
 default_mode = "digital"
+# Ohne Multitap ab Werk: Mit emuliertem Multitap reagiert ITF 2 im Titelmenü
+# nicht auf START (docs/NOTES.md, „Eingabe: Multitap“). Eine eigene
+# settings.toml darf das überschreiben.
+multitap = false
 
 # Online mount gate: digests + track count + optional TOC fingerprint
 # (see docs/NETPLAY.md).
