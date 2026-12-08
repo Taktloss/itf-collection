@@ -641,5 +641,9 @@ Frische Kopie des Linux-Pakets, Spiele mit Testvorlage, disc.cfg und leeren Memo
   - Verworfen: die Himmelskuppel im Kanu-Overlay (0x800B4B4C, Tabelle 0x800C64B0) verbreitert, ohne Wirkung; sie ist es nicht.
   - Verworfen: `[[widescreen.cull.keep]]` für beide `slt` (0x8001B3DC rechts, 0x8001B3EC links, Wort 0x0045102A). Die Kulisse ist dann vollständig und die Zeiten gleich, aber Objekte seitlich neben der Kamera werden mitgezeichnet und ragen falsch projiziert ins Bild (Sprint: blaues Band, Zeitfahren: dunkles Band, Hammer: helles Rechteck). Zurückgenommen.
   - Sauber ginge es nur mit einer geweiteten Ebene (256 → 256 + Rand an beiden Stellen). Dafür hat psxrecomp keinen Schlüssel.
+- **Kanu behoben (2026-12-08):** Neuer psxrecomp-Schlüssel `[widescreen.cull] frustum_half_width_sites` mit `frustum_half_width`. An einer gelisteten Stelle wird im breiten Modus `sll rd, rt, log2(w)` zu `rt · (w + Rand)` und `lui rt, w²>>16` zu `(w + Rand)²`; bei 4:3 bitgleich. Umgesetzt in Codegen, Runtime, Dirty-RAM-Interpreter und Overlay-Vorspann, mit Tests und Doku.
+  - ITF 2: `frustum_half_width_sites = ["0x8001B398", "0x8001B3CC"]`, `frustum_half_width = 256`.
+  - Ergebnis, alle 12 Events in 16:9 gegen den Stand davor: Der 4:3-Bereich in der Mitte ist in jedem Bild gleich, Zeiten unverändert. Unterschiede nur in den Randstreifen, dort kommen Objekte hinzu: die Uferkulisse beim Kanu, Tribünenteile beim Sprint und Zeitfahren, Kulisse beim Stabhochsprung, Kunstspringen und Schwimmen. Keine falsch projizierten Objekte wie mit `cull.keep`.
+  - Kanu in 16:10 sauber. ITF 1 (nutzt den Schlüssel nicht) bildgleich zu vorher. Rauchtest beider Spiele bestanden.
 - **16:10:** 100 m, Hammer, Kanu in 768×480 sauber, Log „itf_widescreen: 16:10 aktiv“.
 - **ITF 1 nach dem Umbau** (`ITF_WS_GAME=1996`): Bilder 5100/6000 der 100 m ohne schwarze Ränder, Hintergrund-Haken wirkt weiter.

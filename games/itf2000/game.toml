@@ -57,6 +57,17 @@ aspect_ratio = "4:3"
 # (Menüs, Titel) bleiben 4:3 mit Rändern.
 gte_game_mode = true
 
+[widescreen.cull]
+# Objekt-Sichtbarkeitstest 0x8001B360 (EXE, alle Events): seitliche
+# Frustum-Ebenen |H*x -+ 256*z| gegen r*sqrt(H^2 + 256^2), die halbe Breite 256
+# fest im Code. Im breiten Bild wird sie zu 256 + Rand (Kanu: Uferkulisse
+# rechts). Objekte neben der Kamera bleiben verworfen.
+frustum_half_width_sites = [
+    "0x8001B398",   # lui a0, 1      (256^2)
+    "0x8001B3CC",   # sll v1, v1, 8  (256*z)
+]
+frustum_half_width = 256
+
 [controller]
 default_mode = "digital"
 # Ohne Multitap ab Werk: Mit emuliertem Multitap reagiert ITF 2 im Titelmenü

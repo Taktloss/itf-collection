@@ -149,6 +149,11 @@ Am 2026-12-06 vom Nutzer so gewählt (Phase 5).
 - **Grund:** 16:10-Bildschirme (u. a. das Testtablet) sollen ohne Ränder laufen. Die Automatik deckt beliebige Fenster ab, die festen Werte bleiben für reproduzierbare Darstellung.
 - **Verworfen:** nur 16:9/16:10 ohne Automatik; immer automatisch ohne Auswahl.
 
+### 2026-12-08 · Neuer psxrecomp-Schlüssel `frustum_half_width_sites`
+- **Entscheidung:** psxrecomp bekommt den Cull-Schlüssel `[widescreen.cull] frustum_half_width_sites` (mit `frustum_half_width`). Er weitet die halbe Bildbreite `w` eines Sichtbarkeitstests vor der Projektion (`sll` mit `log2(w)`, `lui` mit `w²`) im breiten Modus auf `w + Rand`. ITF 2 nutzt ihn im Objekttest 0x8001B360 (Kanu-Kulisse). Eigener Commit im psxrecomp-Submodul. Vom Nutzer so gewählt („Kanu-Schlüssel bauen“).
+- **Grund:** Die Ebenen werden genau so breit wie das Bild. Objekte am breiten Rand erscheinen, Objekte neben der Kamera bleiben verworfen.
+- **Verworfen:** `[[widescreen.cull.keep]]` (Test seitlich ganz aus): Objekte neben der Kamera ragen falsch projiziert ins Bild. Die Lücke beim Kanu offen lassen.
+
 ### 2026-12-08 · Widescreen: ein Plugin für beide Spiele
 - **Entscheidung:** ITF 2 bekommt dasselbe Paket `itf.enhancement.widescreen` (eigenes Manifest mit Ziel SLES-02448). Der Plugin-Quelltext `shared/video/itf_widescreen.c` wird je Spiel mit `ITF_WS_GAME=1996` bzw. `2000` gebaut; spielspezifische Haken (bei ITF 1 der Hintergrund-Haken) stehen hinter dieser Definition.
 - **Grund:** Optionen und Verhalten sollen in beiden Spielen gleich sein, ohne doppelten Code. Jedes Modul enthält nur seinen eigenen Haken, kein Spiel setzt das andere voraus.
