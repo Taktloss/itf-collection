@@ -21,6 +21,8 @@ add_executable(itf-collection
     src/shared_settings.cpp
     src/graphics_presets.cpp
     src/texture_pack_rules.cpp
+    src/texture_pack_import.cpp
+    src/zip_reader.cpp
     ${RUI_THIRD}/imgui/imgui.cpp
     ${RUI_THIRD}/imgui/imgui_draw.cpp
     ${RUI_THIRD}/imgui/imgui_tables.cpp
@@ -53,3 +55,8 @@ target_compile_definitions(launcher_presets_test PRIVATE
 # Regeln des Texturpaket-Imports (Dateiauswahl, state.toml).
 add_executable(launcher_texture_rules_test tests/test_texture_pack_rules.cpp src/texture_pack_rules.cpp)
 target_include_directories(launcher_texture_rules_test PRIVATE src)
+
+# ZIP-Leser, Import und Entfernen von Texturpaketen.
+add_executable(launcher_texture_import_test tests/test_texture_pack_import.cpp
+    src/texture_pack_import.cpp src/zip_reader.cpp src/texture_pack_rules.cpp)
+target_include_directories(launcher_texture_import_test PRIVATE src ${RUI_THIRD})
