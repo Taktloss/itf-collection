@@ -510,3 +510,31 @@ Erfasst über die CONFIGURATION-Seite vor jedem Event (Arcade, P1; Spiel für je
   - Hinweis: Der Rauchtest-Lauf „software“ ist wegen des Capture-Modus OpenGL (siehe „Befund: Capture erzwingt OpenGL“). Der echte Software-Renderer ist von der Änderung nicht betroffen.
   - Gerätetest-Toleranz auf 64 Pixel mit mehr als ±1 je Bild angehoben (docs/DECISIONS.md). Danach ITF 2 auf dem Pad: **bestanden** (0 Bilder außerhalb). `device_test.sh` schreibt jetzt nach `build/device-test/<spiel>-<test>/`, vorher überschrieben sich die Spiele gegenseitig.
   - Mit der neuen Runtime neu gebaut: Windows beide Spiele (ITF 2 unter Wine bitgleich zur neuen Referenz), Release-APK mit beiden Spielen (169 MB).
+
+## Phase 7b – Collection fertigstellen (2026-12-08, in Arbeit)
+
+### Launcher
+- Launcher und Paketskript kannten ITF 2 schon (`launcher/src/games.h`, `tools/package.sh`). Jedes Spiel läuft als eigener Prozess; ein Wechsel ist Spiel beenden → Menü → anderes Spiel. Speicher, Audio-Gerät und Controller-Zustand eines Spiels enden mit seinem Prozess.
+- Neu: Ist nur ein Spiel installiert, startet der Launcher es ohne Menü direkt, und mit dem Spiel endet die Collection (PLAN „Ein Spiel → direkt ins Spiel“).
+- Neu für Tests: `--autostart itf1996,itf2000` startet die Spiele nacheinander, dazwischen zeigt der Launcher kurz sein Menü. In den Argumenten nach `--` wird `{id}` durch die Spiel-ID ersetzt.
+- Sechs Wechsel hintereinander (ITF 1 → ITF 2 → …, je bis Frame 4010): alle mit Exit-Code 0, 59 s.
+
+### Pakete
+- `tools/package.sh` mit beiden Spielen: Linux-Ordner 62 MB, AppImage 22 MB, Windows-Ordner 139 MB (ZIP 47 MB, von Hand gepackt). Android: ein APK mit beiden Spielen (169 MB, arm64 und x86_64), siehe Phase 7.
+
+### Collection-Test (`tools/collection_test.sh`)
+Frische Kopie des Linux-Pakets, Spiele mit Testvorlage, disc.cfg und leeren Memory Cards. Vergleich mit den Rauchtest-Referenzen (nur die dort genannten Bilder):
+- `both`: Launcher → ITF 1 (100 m) → Menü → ITF 2 (100 m): beide bitgleich (73 und 117 Bilder).
+- `only1` / `only2`: nur ein Spiel installiert, Direktstart, bitgleich.
+- `add2`: erst nur ITF 1 (legt Memory Cards an), dann ITF 2 dazu und gespielt: ITF 2 bitgleich, Memory Cards von ITF 1 unverändert.
+- Alle vier bestanden.
+
+### Abweichung: Android-Startseite
+- Unter Android bleibt die Startseite auch mit nur einem Spiel stehen. Dort werden Disc gewählt und die Touch-Steuerung eingestellt; ein Direktstart würde beides verstecken. Fehlende Spiele zeigt sie als „nicht in dieser Installation“.
+
+### Gemeinsame Einstellungen
+- Die Runtime verankert `settings.toml`, `input.ini` und `keybinds.ini` fest am Ordner der Spiel-EXE. Abweichung von PLAN (`config/shared.toml` plus `config/<serial>.toml`): Die Runtime liest keine geschichtete Konfiguration. Deshalb gleicht der Launcher ab (docs/DECISIONS.md, 2026-12-08): `config/settings.toml`, `config/input.ini` und `config/keybinds.ini` gehen vor dem Start ins Spiel und danach zurück. Gemeinsam sind `[video]`, `[audio]`, `[hotkeys]` und `[controller]`; pro Spiel bleiben Multitap und Pad-Modus.
+- Collection-Test `both`: Ein Merkmal in ITF 1 (`[hotkeys] fast_forward_mode`) kommt über `config/` bei ITF 2 an. ITF 1 behält `multitap = true`, ITF 2 `multitap = false`, `config/` enthält kein `multitap`. Alle vier Fälle bestehen weiter bitgleich.
+- Android: `SharedSettings.java` mit denselben Regeln (Ausgabe für Beispieldateien gleich wie C++). Auf dem Xiaomi Pad geprüft (Debug-APK, per `run-as`): Eine Einstellung in ITF 1 kam beim Start von ITF 2 an, eine Änderung in ITF 2 beim nächsten Start von ITF 1. ITF 1 behielt `multitap = true` und `p1_mode = "digital"`, `files/config/` enthält beides nicht.
+- Gefunden: `multitap = false` für ITF 2 steht nur in der Testvorlage (`games/itf2000/tests/settings.toml`), nicht in `games/itf2000/game.toml`. Ohne eigene Einstellung startet ITF 2 mit Multitap (Runtime-Standard), dann geht START im Titelmenü nicht (siehe „Eingabe: Multitap“). Behoben: `games/itf2000/game.toml` hat jetzt `[controller] multitap = false` (Runtime: `multitap_default`; eine eigene settings.toml geht vor). Der Collection-Test `only2` löscht dafür die `multitap`-Zeile aus der Testvorlage. Er besteht, und mit der alten game.toml weichen 115 von 117 Bildern ab. ITF 2 ist damit bis zur Prüfung der Multitap-Emulation ein 2-Spieler-Spiel. Die game.toml wird nur bei einem Build in die Build-Ordner kopiert; für die vorhandenen Builds (Linux, Windows, Android) habe ich sie von Hand kopiert. Das APK auf dem Tablet hat noch die alte.
+- Nicht geprüft: echter Ton beim Wechsel (Tests laufen stumm), Controller-Zuordnung über einen Wechsel hinweg (braucht Gamepad).
