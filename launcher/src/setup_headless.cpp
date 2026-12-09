@@ -2,8 +2,10 @@
 #include "setup_headless.h"
 
 #include "games.h"
+#include "setup_download.h"
 #include "setup_logic.h"
 #include "setup_process.h"
+#include "setup_python.h"
 
 #include <SDL3/SDL.h>
 
@@ -32,6 +34,18 @@ std::string size_text(long long bytes) {
     std::snprintf(buf, sizeof(buf), "%.0f MB", bytes / 1e6);
     return buf;
 }
+
+// Fortschritt eines Downloads in Zehnerschritten („  30 %“).
+struct PercentPrinter {
+    int last = -1;
+    void operator()(long long done, long long total) {
+        if (total <= 0) return;
+        const int tenth = (int)(done * 10 / total);
+        if (tenth == last) return;
+        last = tenth;
+        std::printf("  %d %%\n", tenth * 10);
+    }
+};
 
 // Läuft einen Befehl bis zum Ende; Ereignisse an on_event.
 template <class F>
@@ -76,6 +90,27 @@ int run_setup_headless(const HeadlessOptions& o, const std::string& exe_dir) {
     if (root.empty()) {
         std::fprintf(stderr, "Fehler: Projektordner nicht gefunden (tools/build_all.py)\n");
         return 2;
+    }
+    if (kWindows && !python_present(root)) {
+        const std::string host = "www.python.org";
+        if (!o.allow_download) {
+            std::fprintf(stderr, "Fehlt: Python %s (Embeddable)\n  Download: %s, Quelle %s (%s), mit "
+                                 "--allow-download laden\n",
+                         kPython.version, kPython.url, host.c_str(), size_text((long long)kPython.size).c_str());
+            return 1;
+        }
+        std::printf("== Python wird geladen\n");
+        PercentPrinter percent;
+        std::string error;
+        if (!fetch_python(root,
+                          [&](unsigned long long d, unsigned long long t) {
+                              percent((long long)d, (long long)t);
+                              return true;
+                          },
+                          error)) {
+            std::fprintf(stderr, "Fehler: %s\n", error.c_str());
+            return 1;
+        }
     }
     const auto py = find_python(root);
     if (py.empty()) {
@@ -132,12 +167,9 @@ int run_setup_headless(const HeadlessOptions& o, const std::string& exe_dir) {
 
     if (fetch) {
         std::printf("== Werkzeugpaket wird geladen\n");
-        int last = -1;
+        PercentPrinter percent;
         const int code = run_to_end(fetch_toolchain_cmd(py, root), root, "", false, [&](const SetupEvent& e) {
-            if (e.kind == EventKind::Progress && e.total > 0 && e.done * 10LL / e.total != last) {
-                last = (int)(e.done * 10LL / e.total);
-                std::printf("  %d %%\n", last * 10);
-            }
+            if (e.kind == EventKind::Progress) percent(e.done, e.total);
             if (e.kind == EventKind::Error) std::fprintf(stderr, "%s\n", e.message.c_str());
         });
         if (code != 0) return 1;
