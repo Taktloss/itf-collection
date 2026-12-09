@@ -368,9 +368,13 @@ def kill_tree(p: subprocess.Popen) -> None:
 
 def stop_on_stdin_eof(stream) -> None:
     """Liest stream bis EOF (Assistent schließt die Leitung) und bricht dann ab."""
+    # os.read statt des gepufferten Objekts: ein Daemon-Thread, der beim Beenden
+    # im gepufferten Lesen hängt, lässt Python mit "Fatal Python error" enden.
+    fd = stream.fileno()
+
     def watch() -> None:
         try:
-            while stream.read(4096):
+            while os.read(fd, 4096):
                 pass
         except (OSError, ValueError):
             pass
@@ -627,7 +631,7 @@ def main(argv: list[str], root: Path = ROOT) -> int:
     try:
         opts = parse_args(argv)
         if opts.stop_on_stdin_eof:
-            stop_on_stdin_eof(sys.stdin.buffer if hasattr(sys.stdin, "buffer") else sys.stdin)
+            stop_on_stdin_eof(sys.stdin)
         builder = Builder(opts, root)
         progress = builder.p
         builder.run_all()

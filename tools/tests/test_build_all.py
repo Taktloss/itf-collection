@@ -325,3 +325,34 @@ class StopTest(unittest.TestCase):
                     os.kill(int(pidfile.read_text()), signal.SIGKILL)
                 except ProcessLookupError:
                     pass
+
+    def test_open_stdin_exit_is_clean(self):
+        # Build-Fehler, während stdin noch offen ist: kein "Fatal Python error"
+        # beim Beenden (Lese-Thread hängt im gepufferten stdin).
+        import subprocess
+        import sys
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "games/itf1996").mkdir(parents=True)
+        (tmp / "games/itf1996/game.toml").write_text("")
+        (tmp / "psxrecomp").mkdir()
+        (tmp / "recomp-ui").mkdir()
+        (tmp / "recomp-ui/recomp_ui.cmake").write_text("")
+        cli = tmp / "fake_cli.py"
+        cli.write_text("import sys\nsys.exit(1)\n")
+        disc = tmp / "a.cue"
+        disc.write_text("")
+        code = ("import sys; sys.path.insert(0, %r); import build_all; from pathlib import Path; "
+                "sys.exit(build_all.main(sys.argv[1:], root=Path(%r)))" % (str(ROOT / "tools"), str(tmp)))
+        proc = subprocess.Popen([sys.executable, "-c", code, "--itf1996", str(disc), "--no-launcher",
+                                 "--json-progress", "--stop-on-stdin-eof"],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                env=dict(os.environ, ITF_BUILD_CLI=str(cli)))
+        try:
+            proc.wait(timeout=30)  # stdin bleibt offen
+            err = proc.stderr.read()
+            self.assertEqual(proc.returncode, 1, err)
+            self.assertNotIn("Fatal Python error", err)
+        finally:
+            proc.stdin.close()
+            if proc.poll() is None:
+                proc.kill()
