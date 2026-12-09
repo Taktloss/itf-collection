@@ -57,6 +57,34 @@ class ProgressTest(unittest.TestCase):
         self.assertEqual(ev[1]["text"], "== itf2000: Codegen aus Übung & Co.cue")
         self.assertEqual(ev[2], {"event": "result", "code": 0, "games": ["itf2000"]})
 
+    def test_error_line_ninja_order(self):
+        # Echte Ninja-Reihenfolge: FAILED zuerst, dann Kommandozeile, dann Compilerfehler;
+        # davor eine Warnung, die das Wort "error" enthält.
+        out = io.StringIO()
+        p = Progress(True, out)
+        p.phase("itf1996", "build")
+        for line in ["[1/9] Building C object a.o",
+                     "runtime/a.c:10:5: warning: unused variable 'error' [-Wunused-variable]",
+                     "FAILED: [code=1] game_0042.c.o",
+                     "/usr/bin/gcc -O2 -c game_0042.c",
+                     "game_0042.c:3:1: error: expected ';' before '}' token",
+                     "ninja: build stopped: subcommand failed."]:
+            p.build_line("itf1996", line)
+        p.error("Build fehlgeschlagen", 1)
+        self.assertIn("game_0042.c:3:1: error: expected ';'", events(out)[-1]["message"])
+
+    def test_errors_reset_per_phase(self):
+        out = io.StringIO()
+        p = Progress(True, out)
+        p.phase("itf1996", "build")
+        p.build_line("itf1996", "x.c:1:1: error: alt")
+        p.phase("itf2000", "build")
+        p.build_line("itf2000", "FAILED: y.o")
+        p.error("Build fehlgeschlagen", 1)
+        msg = events(out)[-1]["message"]
+        self.assertNotIn("alt", msg)
+        self.assertIn("FAILED: y.o", msg)
+
     def test_cli_json_forwarded_as_log(self):
         out = io.StringIO()
         p = Progress(True, out)

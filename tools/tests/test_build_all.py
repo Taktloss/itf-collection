@@ -12,7 +12,7 @@ import tempfile  # noqa: E402
 
 from build_all import (  # noqa: E402
     UsageError, build_dir_name, cmake_game_args, ensure_framework_link, generate_cmd, install_dest,
-    check_toolchain, default_toolchain_dir, toolchain_env, TOOLCHAIN_TAG,
+    check_toolchain, default_toolchain_dir, toolchain_env, TOOLCHAIN_TAG, BuildError, check,
     ipo_enabled, main, parse_args, planned_games)
 
 
@@ -121,7 +121,61 @@ class FlowTest(unittest.TestCase):
         self.assertIn("--no-toolchain-download", c)
         self.assertNotIn("--bios", c)
         b = generate_cmd(parse_args(["--itf1996", disc, "--bios", "x.bin"]), ROOT, "itf1996", "py")
-        self.assertEqual(b[b.index("--bios") + 1], "x.bin")
+        self.assertEqual(b[b.index("--bios") + 1], str(Path("x.bin").resolve()))
+
+    def test_generate_args_absolute(self):
+        c = generate_cmd(parse_args(["--itf1996", "rel/a & b.cue", "--bios", "b/x.bin"]), ROOT, "itf1996", "py")
+        self.assertEqual(c[c.index("--disc") + 1], str(Path("rel/a & b.cue").resolve()))
+        self.assertEqual(c[c.index("--bios") + 1], str(Path("b/x.bin").resolve()))
+
+    def test_check_passthrough_only_for_codegen(self):
+        with self.assertRaises(BuildError) as e:
+            check(2, "Build")
+        self.assertEqual(e.exception.code, 1)
+        with self.assertRaises(BuildError) as e:
+            check(3, "Codegen", passthrough=True)
+        self.assertEqual(e.exception.code, 3)
+
+    def test_unexpected_exception_gives_result(self):
+        import contextlib
+        import io
+        import json
+        import build_all
+        orig = build_all.Builder.run_all
+
+        def boom(self):
+            raise RuntimeError("kaputt")
+        build_all.Builder.run_all = boom
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                rc = main(["--itf1996", "a", "--json-progress"])
+        finally:
+            build_all.Builder.run_all = orig
+        self.assertEqual(rc, 1)
+        ev = [json.loads(x) for x in out.getvalue().splitlines()]
+        self.assertEqual(ev[-2]["event"], "error")
+        self.assertIn("kaputt", ev[-2]["message"])
+        self.assertEqual(ev[-1], {"event": "result", "code": 1, "games": []})
+
+    def test_framework_link_dangling_is_replaced(self):
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "psxrecomp").mkdir()
+        (tmp / "games/x").mkdir(parents=True)
+        (tmp / "games/x/psxrecomp").symlink_to(tmp / "woanders")
+        ensure_framework_link(tmp / "games/x", tmp)
+        self.assertEqual((tmp / "games/x/psxrecomp").resolve(), (tmp / "psxrecomp").resolve())
+
+    def test_framework_link_error_is_message(self):
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "psxrecomp").mkdir()
+        (tmp / "games/x").mkdir(parents=True)
+        os.chmod(tmp / "games/x", 0o500)
+        try:
+            with self.assertRaises(BuildError):
+                ensure_framework_link(tmp / "games/x", tmp)
+        finally:
+            os.chmod(tmp / "games/x", 0o700)
 
     def test_only_one_disc_plans_one_game(self):
         self.assertEqual(planned_games(parse_args(["--itf2000", "b.cue"])), ["itf2000"])

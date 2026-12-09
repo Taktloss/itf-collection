@@ -3,8 +3,10 @@
 
 Kopiert die Spiel-EXE und ihre Laufzeitdateien aus einem Build-Ordner nach
 <ziel>/ (z. B. play/games/itf1996/). Spielstände und persönliche Dateien im
-Ziel (USER_PATHS) werden nie gelöscht oder überschrieben; aus dem Build-Ordner
-werden sie auch nicht mitgenommen. Veraltete Programmdateien dürfen bleiben.
+Ziel (USER_PATHS) werden nie gelöscht oder überschrieben – außer disc.cfg,
+wenn --disc angegeben ist; aus dem Build-Ordner werden sie auch nicht
+mitgenommen. keybinds.ini kommt nur dazu, wenn sie im Ziel fehlt. Veraltete
+Programmdateien dürfen bleiben.
 
 Aufruf: tools/itf_install.py <build-ordner> <ziel> [--disc <pfad>]
 Exit-Codes: 0 ok, 1 Fehler, 2 Aufruffehler.
@@ -55,7 +57,10 @@ def install_game(build_dir: Path, dest: Path, root: Path, disc: str | None) -> N
     for d in PROGRAM_DIRS:
         if (build_dir / d).is_dir():
             copy_tree(build_dir / d, dest, Path(d))
-    shutil.copy2(root / "shared/input/keybinds.ini", dest / "keybinds.ini")
+    # Die Runtime speichert umbelegte Tasten in keybinds.ini: nur beim ersten
+    # Mal die mitgelieferte Belegung hinlegen.
+    if not (dest / "keybinds.ini").exists():
+        shutil.copy2(root / "shared/input/keybinds.ini", dest / "keybinds.ini")
     shutil.copy2(root / "shared/graphics_presets.toml", dest / "graphics_presets.toml")
     if disc:
         (dest / "disc.cfg").write_text(disc + "\n", encoding="utf-8")

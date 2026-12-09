@@ -56,6 +56,15 @@ class InstallTest(unittest.TestCase):
             self.assertEqual((d / rel).read_bytes(), data, rel)
         self.assertEqual((d / "mods/bundled/x/pkg.toml").read_text(), "neu")
 
+    def test_reinstall_keeps_keybinds(self):
+        b = fake_build(self.tmp)
+        d = self.tmp / "play/games/itf1996"
+        install_game(b, d, ROOT, None)
+        self.assertEqual((d / "keybinds.ini").read_bytes(), (ROOT / "shared/input/keybinds.ini").read_bytes())
+        (d / "keybinds.ini").write_text("eigene Belegung")
+        install_game(b, d, ROOT, None)
+        self.assertEqual((d / "keybinds.ini").read_text(), "eigene Belegung")
+
     def test_program_files_are_updated(self):
         b = fake_build(self.tmp)
         d = self.tmp / "play/games/itf1996"

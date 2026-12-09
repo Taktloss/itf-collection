@@ -17,7 +17,10 @@ import sys
 from typing import TextIO
 
 _NINJA = re.compile(r"^\[(\d+)/(\d+)\] ")
-_ERROR = re.compile(r"(\berror\b|^FAILED:)", re.IGNORECASE)
+# Eigentliche Fehlermeldung (Compiler, Linker, CMake); "FAILED:" von Ninja nur
+# als Rückfall, weil Ninja es vor der Compilerzeile ausgibt.
+_ERROR = re.compile(r"(: (fatal )?error\b|^(fatal )?error\b|CMake Error|undefined reference)", re.IGNORECASE)
+_FAILED = re.compile(r"^FAILED:")
 
 
 def parse_ninja(line: str) -> tuple[int, int] | None:
@@ -38,6 +41,7 @@ class Progress:
                 self.out.reconfigure(errors="replace")
         self.done = 0
         self.errors: list[str] = []
+        self.failed: list[str] = []
 
     def _emit(self, obj: dict) -> None:
         self.out.write(json.dumps(obj, ensure_ascii=False) + "\n")
@@ -55,13 +59,17 @@ class Progress:
 
     def phase(self, game: str, name: str) -> None:
         self.done = 0
+        self.errors.clear()
+        self.failed.clear()
         if self.json_mode:
             self._emit({"event": "phase", "game": game, "phase": name})
 
     def build_line(self, game: str, text: str) -> None:
         """Eine Ausgabezeile von cmake/ninja: Fortschritt (monoton) oder Log."""
-        if _ERROR.search(text) and not text.startswith("ninja: build stopped"):
+        if _ERROR.search(text):
             self.errors.append(text)
+        elif _FAILED.match(text):
+            self.failed.append(text)
         if not self.json_mode:
             self._text(text)
             return
@@ -88,7 +96,8 @@ class Progress:
 
     def error(self, message: str, code: int) -> None:
         if self.json_mode:
-            detail = f": {self.errors[0]}" if self.errors else ""
+            first = (self.errors or self.failed or [""])[0]
+            detail = f": {first}" if first else ""
             self._emit({"event": "error", "message": message + detail, "code": code})
 
     def result(self, code: int, games: list[str]) -> None:

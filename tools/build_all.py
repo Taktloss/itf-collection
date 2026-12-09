@@ -56,6 +56,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import stat
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -264,9 +265,11 @@ def cli_path(root: Path) -> Path:
 def generate_cmd(opts: Options, root: Path, game: str, python: str) -> list[str]:
     proj = root / "games" / game
     cmd = [python, str(cli_path(root)), "generate", "--config", str(proj / "game.toml"),
-           "--project-root", str(proj), "--disc", opts.discs[game], "--no-toolchain-download"]
+           "--project-root", str(proj), "--disc", str(Path(opts.discs[game]).resolve()),
+           "--no-toolchain-download"]
+    # Absolute Pfade: die CLI löst relative Pfade gegen --project-root auf.
     if opts.bios:
-        cmd += ["--bios", opts.bios]
+        cmd += ["--bios", str(Path(opts.bios).resolve())]
     return cmd
 
 
@@ -277,16 +280,46 @@ def ensure_framework_link(proj: Path, root: Path) -> None:
     Symlink, unter Windows eine Junction (braucht keine Adminrechte).
     """
     link = proj / "psxrecomp"
-    is_junction = getattr(os.path, "isjunction", lambda _p: False)
-    if link.is_symlink() or is_junction(link):
-        return
-    if link.exists():
+    target = root / "psxrecomp"
+    if _is_link(link):
+        try:
+            if link.resolve() == target.resolve():
+                return
+        except OSError:
+            pass
+        # Verweis ins Leere oder auf einen alten Ort (Ordner verschoben, die
+        # Junction speichert einen absoluten Pfad): neu anlegen.
+        _remove_link(link)
+    elif link.exists():
         raise UsageError(f"Fehler: {link} ist kein Symlink (Setup-Host-Kopie?). Bitte entfernen.")
-    if HOST_IS_WINDOWS:
-        import _winapi
-        _winapi.CreateJunction(str(root / "psxrecomp"), str(link))
-    else:
-        link.symlink_to(Path("..") / ".." / "psxrecomp")
+    try:
+        if HOST_IS_WINDOWS:
+            import _winapi
+            _winapi.CreateJunction(str(target), str(link))
+        else:
+            link.symlink_to(Path("..") / ".." / "psxrecomp")
+    except OSError as e:
+        raise BuildError(f"Fehler: Verweis {link} auf psxrecomp lässt sich nicht anlegen ({e}). "
+                         "Liegt der Ordner auf einem Laufwerk ohne Verknüpfungen (FAT32/exFAT)?") from e
+
+
+def _is_link(path: Path) -> bool:
+    """Symlink oder Junction (auch unter Python 3.11, dort fehlt os.path.isjunction)."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    if stat.S_ISLNK(st.st_mode):
+        return True
+    tag = getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", None)
+    return tag is not None and getattr(st, "st_reparse_tag", 0) == tag
+
+
+def _remove_link(path: Path) -> None:
+    try:
+        path.unlink()
+    except (IsADirectoryError, PermissionError):
+        os.rmdir(path)  # Junction unter Windows
 
 
 def echo(text: str) -> None:
@@ -303,14 +336,21 @@ def run(cmd: list[str], env: dict | None = None, on_line=None) -> int:
         on_line(f"Fehler: {cmd[0]} lässt sich nicht starten ({e})")
         return 127
     assert p.stdout is not None
-    for line in p.stdout:
-        on_line(line.rstrip("\r\n"))
-    return p.wait()
+    try:
+        for line in p.stdout:
+            on_line(line.rstrip("\r\n"))
+        return p.wait()
+    finally:
+        if p.poll() is None:  # Abbruch (Ausnahme, Strg+C): Kindprozess nicht zurücklassen
+            p.kill()
+            p.wait()
 
 
-def check(rc: int, what: str) -> None:
+def check(rc: int, what: str, passthrough: bool = False) -> None:
+    """Exit 2/3 nur beim Codegen durchreichen (Aufruffehler, Disc passt nicht)."""
     if rc != 0:
-        raise BuildError(f"{what} fehlgeschlagen (Exit {rc})", rc if rc in (2, 3) else 1)
+        raise BuildError(f"{what} fehlgeschlagen (Exit {rc})",
+                         rc if passthrough and rc in (2, 3) else 1)
 
 
 class Builder:
@@ -401,7 +441,7 @@ class Builder:
                 cmd.append("--json-progress")
             # Die CLI schreibt UTF-8 (unter Windows sonst cp1252).
             env = dict(self.env or os.environ, PYTHONUTF8="1")
-            check(run(cmd, env, lambda line: self.p.cli_line(game, line)), "Codegen")
+            check(run(cmd, env, lambda line: self.p.cli_line(game, line)), "Codegen", passthrough=True)
         base = cmake_game_args(o, root, game, HOST_IS_WINDOWS)
         if o.platform == "android":
             for abi in o.android_abis:
@@ -528,6 +568,13 @@ def main(argv: list[str], root: Path = ROOT) -> int:
     except BuildError as e:
         progress.error(str(e), e.code)
         code = e.code
+    except (Exception, KeyboardInterrupt) as e:  # noqa: BLE001 – der Assistent braucht ein result
+        msg = "Fehler: abgebrochen" if isinstance(e, KeyboardInterrupt) else f"Fehler: unerwartet: {e!r}"
+        if json_mode:
+            progress.error(msg, 1)
+        else:
+            print(msg, file=sys.stderr)
+        code = 1
     else:
         code = 0
     progress.result(code, builder.built if builder else [])
