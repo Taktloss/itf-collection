@@ -19,9 +19,8 @@
 // abschließenden '/'; leer, wenn keiner passt.
 std::string find_project_root(const std::string& exe_dir, const std::string& override_dir);
 
-// Python für die Setup-Programme. Windows: <root>/.tools/python/python.exe,
-// sonst python.exe im PATH (ohne den Store-Platzhalter unter WindowsApps);
-// Linux: python3 im PATH. Leer = keins gefunden.
+// Python für die Setup-Programme. Windows: nur <root>/.tools/python/python.exe
+// (lädt der Launcher, setup_download.h); Linux: python3 im PATH. Leer = keins.
 std::vector<std::string> python_command(const std::string& root, bool windows,
                                         const std::string& path_env,
                                         const std::function<bool(const std::string&)>& exists);

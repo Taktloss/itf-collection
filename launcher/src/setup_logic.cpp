@@ -46,22 +46,21 @@ std::vector<std::string> python_command(const std::string& root, bool windows,
                                         const std::string& path_env,
                                         const std::function<bool(const std::string&)>& exists) {
     if (windows) {
+        // Unter Windows nur das eigene Python (setup_download.h): ein Python
+        // aus dem PATH kann der Store-Platzhalter oder zu alt sein.
         const std::string bundled = root + "/.tools/python/python.exe";
         if (exists(bundled)) return {bundled};
+        return {};
     }
-    const char sep = windows ? ';' : ':';
-    const std::string exe = windows ? "python.exe" : "python3";
     size_t start = 0;
     while (start <= path_env.size()) {
-        size_t end = path_env.find(sep, start);
+        size_t end = path_env.find(':', start);
         if (end == std::string::npos) end = path_env.size();
         std::string dir = path_env.substr(start, end - start);
         start = end + 1;
         if (dir.empty()) continue;
-        // Der Platzhalter aus dem Microsoft Store öffnet nur den Store.
-        if (windows && dir.find("WindowsApps") != std::string::npos) continue;
-        while (!dir.empty() && (dir.back() == '/' || dir.back() == '\\')) dir.pop_back();
-        const std::string cand = dir + "/" + exe;
+        while (!dir.empty() && dir.back() == '/') dir.pop_back();
+        const std::string cand = dir + "/python3";
         if (exists(cand)) return {cand};
     }
     return {};

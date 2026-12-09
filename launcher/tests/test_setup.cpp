@@ -4,6 +4,7 @@
 #include "setup_files.h"
 #include "setup_process.h"
 #include "setup_python.h"
+#include "setup_download.h"
 #include "sha256.h"
 #include "zip_test_util.h"
 #include <cstdlib>
@@ -169,7 +170,8 @@ static void logic_tests() {
     auto p2 = python_command("C:/itf", true, "C:/Users/a/AppData/Local/Microsoft/WindowsApps;C:/Python313",
                              exists_in({"C:/Users/a/AppData/Local/Microsoft/WindowsApps/python.exe",
                                         "C:/Python313/python.exe"}));
-    check(p2.size() == 1 && p2[0] == "C:/Python313/python.exe", "python_windows_skips_store");
+    // Unter Windows nur das eigene Python (.tools/python), nie eins aus dem PATH.
+    check(p2.empty(), "python_windows_bundled_only");
     auto p3 = python_command("/p", false, "/usr/local/bin:/usr/bin", exists_in({"/usr/bin/python3"}));
     check(p3.size() == 1 && p3[0] == "/usr/bin/python3", "python_linux");
     check(python_command("/p", false, "/usr/bin", exists_in({})).empty(), "python_none");
@@ -337,9 +339,89 @@ static void python_tests() {
     fs::remove_all(base);
 }
 
+static std::string file_url(const std::filesystem::path& p) {
+    std::string s = p.generic_u8string();
+    return s.size() > 1 && s[1] == ':' ? "file:///" + s : "file://" + s;
+}
+
+static void set_env(const char* name, const std::string& value) {
+#ifdef _WIN32
+    _putenv_s(name, value.c_str());
+#else
+    setenv(name, value.c_str(), 1);
+#endif
+}
+
+static void download_tests() {
+    namespace fs = std::filesystem;
+    const fs::path base = fs::temp_directory_path() / "itf_download_test";
+    fs::remove_all(base);
+    fs::create_directories(base);
+    const std::string payload(300 * 1024, 'x');
+    std::ofstream(base / "src.bin", std::ios::binary) << payload;
+    std::string err;
+
+    // download_file_url_copies
+    unsigned long long last_done = 0, last_total = 0;
+    const fs::path dest = base / "out" / "copy.bin";
+    fs::create_directories(dest.parent_path());
+    const bool ok = download_file(file_url(base / "src.bin"), dest.u8string(),
+                                  [&](unsigned long long d, unsigned long long t) {
+                                      last_done = d;
+                                      last_total = t;
+                                      return true;
+                                  },
+                                  err);
+    std::string got;
+    {
+        std::ifstream in(dest, std::ios::binary);  // vor remove_all schließen (Windows)
+        got.assign((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    }
+    check(ok && got == payload && last_done == payload.size() && last_total == payload.size() &&
+              !fs::exists(dest.u8string() + ".part"),
+          "download_file_url_copies");
+
+    // download_cancel_leaves_nothing
+    const fs::path dest2 = base / "out" / "cancel.bin";
+    check(!download_file(file_url(base / "src.bin"), dest2.u8string(),
+                         [](unsigned long long, unsigned long long) { return false; }, err) &&
+              !fs::exists(dest2) && !fs::exists(dest2.u8string() + ".part"),
+          "download_cancel_leaves_nothing");
+
+    // download_missing_source
+    const fs::path dest3 = base / "out" / "missing.bin";
+    err.clear();
+    check(!download_file(file_url(base / "gibtsnicht.bin"), dest3.u8string(), nullptr, err) && !err.empty() &&
+              !fs::exists(dest3) && !fs::exists(dest3.u8string() + ".part"),
+          "download_missing_source");
+
+    // python_missing_without_exe
+    const fs::path root = base / "root";
+    fs::create_directories(root / ".tools" / "python");
+    check(!python_present(root.u8string()), "python_missing_without_exe");
+
+    // fetch_python_from_override: Hash passt nicht zur fest verdrahteten SHA-256
+    const fs::path zip = base / "fake-python.zip";
+    ziptest::write_stored_zip(zip.u8string(), {{"python.exe", "EXE"}});
+    set_env("ITF_PYTHON_URL_OVERRIDE", file_url(zip));
+    check(python_download_url() == file_url(zip), "python_url_override");
+    err.clear();
+    const bool fetched = fetch_python(root.u8string(), nullptr, err);
+    std::error_code ec;
+    const bool download_clean = !fs::exists(root / ".tools" / "download") ||
+                                fs::is_empty(root / ".tools" / "download", ec);
+    check(!fetched && err.find("Prüfsumme") != std::string::npos && download_clean &&
+              !fs::exists(root / ".tools" / "python" / "python.exe"),
+          "fetch_python_from_override");
+    set_env("ITF_PYTHON_URL_OVERRIDE", "");
+    check(python_download_url() == kPython.url, "python_url_default");
+    fs::remove_all(base);
+}
+
 int main() {
     events_tests();
     python_tests();
+    download_tests();
     process_tests();
     logic_tests();
     files_tests();
