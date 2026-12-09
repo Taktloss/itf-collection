@@ -668,4 +668,5 @@ Frische Kopie des Linux-Pakets, Spiele mit Testvorlage, disc.cfg und leeren Memo
 - **Linux:** Testpaket (Bahntextur) als ZIP in eine Kopie von `games/itf1996/build-release` importiert, dann 100 m: 7 von 7 Bildern bitgleich zum früheren Lauf mit Ersatztextur. Die Runtime liest das Paket aus dem Standardordner `mods/texture-packs/SLES-00333`.
 - **Android (Pad 6):** Import des ZIP über die Startseite durch den Nutzer; `device_test.sh` ohne `--mod-state`: Ersatzbahn sichtbar, Ton bitgleich.
 - **Nicht geprüft:** Systemdialoge am Desktop (der Import lief über dieselbe Funktion ohne Dialog), Ordnerauswahl und Entfernen auf dem Gerät, echtes Windows.
-- Am Desktop mit nur einem installierten Spiel gibt es keine Startseite (Direktstart, Phase 7b); dort bleibt die Ordnerauswahl im Spiel-Launcher.
+- Am Desktop mit nur einem installierten Spiel gab es zunächst keine Startseite (Direktstart, Phase 7b). Seit 2026-12-09 erscheint sie immer (DECISIONS).
+- Nebenbefund 2026-12-09: Nach einem Systemupdate (SDL3 0.4.18 → 0.4.20) brach der Bau in `launcher/build-dev` ab, weil der Cache noch auf die alte `.so` zeigte. Neu konfigurieren (`cmake -S launcher -B launcher/build-dev`) behebt es.

@@ -101,6 +101,7 @@ Wer nur eine der beiden Discs besitzt, bekommt trotzdem ein vollwertiges Program
 - **Launcher:** Der Launcher erkennt beim Start, welche Module vorhanden sind.
   - Zwei Spiele → Auswahlmenü.
   - **Ein Spiel → direkt ins Spiel**, ohne Auswahlmenü. Einstellungen sind trotzdem erreichbar (Hotkey bzw. Menüpunkt im Pausenmenü). „Zurück zum Menü“ wird zu „Beenden“.
+    **Ist (2026-12-09, Entscheidung des Nutzers):** Am Desktop erscheint die Startseite auch mit einem Spiel, weil dort Texturpaket-Import und Grafik-Preset liegen (docs/DECISIONS.md). Android zeigte sie schon immer.
   - Kein Modul → Hinweis und Knopf „Setup starten“.
   - Das fehlende Spiel erscheint nicht als leerer Platzhalter, sondern höchstens dezent als „Weitere Disc hinzufügen“ in den Einstellungen.
 - **Name und Fenstertitel** passen sich an: bei einem Spiel dessen Titel, bei zwei „Track & Field Collection“.
@@ -269,7 +270,7 @@ Achtung: Android ist realistisch der Teil, der am längsten dauert. Lieber Linux
 
 5. Alle drei Konstellationen testen: nur Spiel 1, nur Spiel 2, beide. Dazu: Spiel 2 nachträglich hinzufügen, Spielstände von Spiel 1 bleiben erhalten.
 
-**Fertig, wenn:** eine einzige Installation pro Plattform beide Spiele enthält und man zwischen ihnen wechseln kann **und** dieselbe Installation mit nur einer Disc direkt in dieses Spiel startet.
+**Fertig, wenn:** eine einzige Installation pro Plattform beide Spiele enthält und man zwischen ihnen wechseln kann **und** dieselbe Installation mit nur einer Disc direkt in dieses Spiel startet. (Seit 2026-12-09: mit nur einer Disc erscheint die Startseite mit diesem einen Spiel, siehe oben.)
 
 ### Phase 8 – Grafikverbesserungen (FSR usw.)
 Alles als **Optionen im Launcher** (pro Spiel überschreibbar), mit „Original“-Preset als Referenz. Umsetzung als Pipeline im Renderer:

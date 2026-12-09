@@ -6,7 +6,8 @@
 #   both     Launcher -> ITF 1 (100 m) -> Menü -> ITF 2 (100 m) -> Ende;
 #            dabei kommt eine Einstellung aus ITF 1 über config/ bei ITF 2
 #            an, Multitap bleibt pro Spiel (gemeinsame Einstellungen)
-#   only1    nur ITF 1 installiert: Launcher startet es direkt
+#   only1    nur ITF 1 installiert: Launcher zeigt trotzdem die Startseite
+#            (Texturpaket-Import, docs/DECISIONS.md), das Spiel läuft allein
 #   only2    nur ITF 2 installiert: ebenso, dazu ohne multitap-Zeile in der
 #            Testvorlage (prüft den Standard aus game.toml)
 #   add2     erst nur ITF 1 (legt Spielstände an), dann ITF 2 dazu und beide
@@ -109,14 +110,20 @@ for g in itf1996 itf2000; do
     want "$c" || continue
     d="$WORK/$c"; install_pkg "$d" "$g"
     [ "$c" = only2 ] && sed -i '/^multitap/d' "$d/games/$g/settings.toml"
-    run_launcher "$d" || { echo "== $c: Launcher Exit $?" >&2; rc=1; }
-    grep -q "nur $g installiert" "$d/launcher.log" ||
-        { echo "== $c: kein Direktstart" >&2; rc=1; }
+    # Ohne Autostart: Startseite statt Direktstart. Der Launcher wartet
+    # dann auf eine Wahl und wird nach einigen Sekunden beendet.
+    ( cd "$d" && SDL_AUDIODRIVER=dummy timeout 10 ./itf-collection --hidden ) > "$d/menu.log" 2>&1 || true
+    if grep -q "Startseite: 1 Spiel" "$d/menu.log" && ! grep -q "direkter Start" "$d/menu.log"; then
+        echo "== $c: Startseite mit einem Spiel"
+    else
+        echo "== $c: keine Startseite" >&2; rc=1
+    fi
+    run_launcher "$d" --autostart "$g" || { echo "== $c: Launcher Exit $?" >&2; rc=1; }
     check_game "$c" "$d" "$g" || rc=1
 done
 if want add2; then
     d="$WORK/add2"; install_pkg "$d" itf1996
-    run_launcher "$d" || rc=1
+    run_launcher "$d" --autostart itf1996 || rc=1
     before=$(cd "$d/games/itf1996" && find mc -type f -exec sha256sum {} + | sort)
     [ -n "$before" ] || { echo "== add2: ITF 1 hat keine Memory Card angelegt" >&2; rc=1; }
     add_game "$d" itf2000

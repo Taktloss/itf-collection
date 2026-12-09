@@ -19,7 +19,7 @@
 //   --quit-after-game  nach dem Ende des Spiels beenden (Tests)
 //   --config-dir   Ordner der gemeinsamen Einstellungen (Standard: neben
 //                  dem --games-dir-Ordner, sonst <exe-ordner>/config)
-// Ist nur ein Spiel installiert, startet es ohne Menü direkt.
+// Die Startseite erscheint auch, wenn nur ein Spiel installiert ist.
 // Vor jedem Start bekommt das Spiel die gemeinsamen Einstellungen, nach dem
 // Ende wandern seine Änderungen daran zurück (shared_settings.h).
 //   -- <args...>   alles danach wird an das Spiel durchgereicht, {id} wird
@@ -366,17 +366,13 @@ int main(int argc, char** argv) {
         }
         if (queue.size() > 1) opt.quit_after_game = false;  // erst nach dem letzten
     } else {
-        // Nur ein Spiel installiert (nur eine Disc): direkt starten, ein Menü
-        // mit einem Eintrag hätte keinen Zweck. Endet das Spiel, endet auch
-        // die Collection (PLAN.md, Phase 7b).
-        int ready = 0, only = -1;
-        for (int i = 0; i < (int)games.size(); i++)
-            if (!games[i].exe_path.empty()) { ready++; only = i; }
-        if (ready == 1) {
-            SDL_Log("itf-collection: nur %s installiert – direkter Start", games[only].meta->id);
-            pending_launch = only;
-            opt.quit_after_game = true;
-        }
+        // Auch mit nur einem Spiel (nur eine Disc) erscheint die Startseite:
+        // Dort liegen Texturpaket-Import und Grafik-Preset (docs/DECISIONS.md,
+        // „Startseite auch mit einem Spiel“). Bis 2026-12-08 startete das
+        // einzige Spiel direkt (Phase 7b).
+        int ready = 0;
+        for (const auto& g : games) ready += g.exe_path.empty() ? 0 : 1;
+        SDL_Log("itf-collection: Startseite: %d Spiel%s", ready, ready == 1 ? "" : "e");
     }
 
     while (running) {

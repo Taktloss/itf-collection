@@ -149,11 +149,17 @@ Am 2026-12-06 vom Nutzer so gewählt (Phase 5).
 - **Grund:** 16:10-Bildschirme (u. a. das Testtablet) sollen ohne Ränder laufen. Die Automatik deckt beliebige Fenster ab, die festen Werte bleiben für reproduzierbare Darstellung.
 - **Verworfen:** nur 16:9/16:10 ohne Automatik; immer automatisch ohne Auswahl.
 
+### 2026-12-09 · Startseite auch mit nur einem Spiel
+- **Entscheidung (Nutzer):** Der Desktop-Launcher zeigt die Startseite auch, wenn nur ein Spiel installiert ist. Der Direktstart aus Phase 7b entfällt.
+- **Grund:** Texturpaket-Import und Grafik-Preset liegen auf der Startseite; mit Direktstart wären sie für Spieler mit nur einer Disc nicht erreichbar. Android zeigte die Startseite schon immer.
+- **Verworfen:** Direktstart behalten und den Import nur über die Ordnerauswahl im Spiel-Launcher anbieten (kein ZIP, Mod von Hand einschalten).
+- **Folge:** `tools/collection_test.sh` prüft bei `only1`/`only2` die Startseite (Logzeile „Startseite: 1 Spiel“) und spielt dann per `--autostart`.
+
 ### 2026-12-08 · Texturpaket-Import auf den Startseiten
 - **Entscheidung (Nutzer):** Import und Entfernen von Texturpaketen je Spiel auf der Collection-Startseite (Desktop) und der Android-Startseite, aus ZIP-Datei oder Ordner. Der Import schaltet „HD Texture Packs“ mit Ersatzbildern ein. psxrecomp und recomp-ui bleiben unverändert.
 - **Umsetzung:** gleiche Regeln in C++ (`launcher/src/texture_pack_*`) und Java (`TexturePackImport.java`), je mit Test. ZIP am Desktop mit eigenem kleinem Leser und **zlib** (ohnehin Abhängigkeit der Spiel-Builds); der zuerst geplante Inflate aus `stb_image.h` lehnt gültige Deflate-Daten ab. Unter Android `java.util.zip`.
 - **Verworfen:** Import im Spielmenü (Dateiauswahl in recomp-ui nötig, Änderungen an zwei Submodulen); nur Android; miniz (Download, unnötig neben zlib).
-- **Offen:** Am Desktop mit nur einem installierten Spiel gibt es keine Startseite (Direktstart), dort bleibt die Ordnerauswahl im Spiel-Launcher.
+- **Nachtrag 2026-12-09:** Die Startseite erscheint am Desktop jetzt auch mit nur einem Spiel (eigene Entscheidung unten), der Import ist also immer erreichbar.
 
 ### 2026-12-08 · Bildinterpolation zurückgestellt
 - **Entscheidung (Nutzer):** Keine Interpolation in Phase 8. Beide Spiele bleiben bei ihren originalen 25 fps in der 3D-Szene (50 Hz Ausgabe, jedes Bild doppelt).

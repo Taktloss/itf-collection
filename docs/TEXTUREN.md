@@ -46,9 +46,9 @@ fällt weg). Dazu eine `config.yaml` im Paketstamm. Nicht möglich sind 7z- und
 RAR-Archive, verschlüsselte ZIPs und ZIPs über 4 GB: vorher selbst entpacken
 und den Ordner wählen.
 
-Am PC gibt es die Startseite nur, wenn beide Spiele installiert sind. Mit nur
-einem Spiel startet die Collection direkt; dann bleibt der Weg über die
-Mods-Liste im Spiel-Launcher (**Select Texture Pack Folder**, danach
+Die Startseite erscheint auch, wenn nur ein Spiel installiert ist. Wer ein
+Spiel ohne die Collection startet, kann ein Paket weiterhin über die
+Mods-Liste im Spiel-Launcher wählen (**Select Texture Pack Folder**, danach
 **Load replacements** einschalten).
 
 ## Texturen dumpen
