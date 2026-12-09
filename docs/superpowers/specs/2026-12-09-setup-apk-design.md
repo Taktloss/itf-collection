@@ -54,14 +54,18 @@ Eigener Ablauf mit drei Seiten, Kopfzeile „Android · Schritt n von 3“.
    - Fehlt das JDK: Befehle für dnf, apt, pacman mit Kopierknopf, „Erneut
      prüfen“ (wie Python unter Linux).
    - Fehlen Android-Werkzeuge: ein Eintrag mit Gesamtgröße (Download etwa
-     1 GB, Platz etwa 3 GB) und Liste der Pakete. Zwei Schritte (eigene
-     Entscheidung, weil erst `sdkmanager` den gültigen Lizenztext liefert):
-     a) cmdline-tools laden (Name, Quelle, Größe, SHA-256 angezeigt, fest
-     verdrahtet); b) `sdkmanager --licenses` zeigt den Text von
-     `android-sdk-license` scrollbar an, Knopf „Lizenz annehmen und Pakete
-     laden“. Erst der Klick gibt „y“ an `sdkmanager`. Fortschritt, „Abbrechen“.
+     860 MB, Platz etwa 3 GB) und Liste der Pakete. Nachtrag Plan
+     (2026-12-09): **ohne sdkmanager und cmdline-tools.** Die vier Pakete sind
+     einzelne ZIPs auf dl.google.com; der Assistent lädt sie direkt mit fest
+     verdrahteter URL, Größe, SHA-1 (von Google) und SHA-256 (eigene) und
+     entpackt sie in die SDK-Ordner. Den Lizenztext von
+     `android-sdk-license` liest er aus Googles Paketliste
+     (`repository2-3.xml`, 440 KB) und zeigt ihn scrollbar an, **bevor**
+     etwas geladen wird. Knopf „Lizenz annehmen und herunterladen“; die
+     Annahme wird unter `.tools/android/licenses/` vermerkt. Fortschritt,
+     „Abbrechen“.
    - Versionen genau gepinnt: `platforms;android-36`, `build-tools;36.1.0`,
-     `ndk;28.2.13676358`, `platform-tools`. Ein vorhandenes SDK zählt nur, wenn
+     `ndk;28.2.13676358`, `platform-tools` 37.0.3. Ein vorhandenes SDK zählt nur, wenn
      genau diese Pakete da sind; es wird angezeigt („Gefunden: <pfad>“) und
      ohne Download genutzt.
    - Fehlt die SDL3-Quelle: fest verdrahtet aus
@@ -72,8 +76,9 @@ Eigener Ablauf mit drei Seiten, Kopfzeile „Android · Schritt n von 3“.
    Disc-Pfad von dort, Prüfung wie beim PC-Bauen. Ist eine Disc nicht mehr
    da, steht das Spiel als „Disc fehlt“ da und wird nicht gebaut; ohne Spiel
    ist „Bauen“ gesperrt. Die Seite nennt die Spiele, die in die APK kommen.
-   Nur arm64-v8a. `generated/` wird mit dem PC-Build geteilt (kein zweites
-   Generieren, wenn es zur Disc passt). Platzprüfung vorher mit gemessenem
+   Nur arm64-v8a. `generated/` liegt wie beim PC-Build in `games/<id>/` und
+   wird beim Bauen neu erzeugt (Nachtrag Plan: eine eigene Prüfung „passt
+   zur Disc“ wäre neue Logik für wenige Minuten Ersparnis). Platzprüfung vorher mit gemessenem
    Bedarf je Spiel (Android-Build-Ordner bleiben für schnelles Neu-Bauen). Fortschritt wie beim PC-Bauen
    (JSON-Zeilen aus `build_all.py`), „Abbrechen“, Log.
 3. **Aufs Handy.** Pfad der APK, „Ordner öffnen“, Anleitung: APK kopieren,
@@ -99,7 +104,7 @@ Lizenzannahme, zeigt es den Lizenztext und endet mit Exit 1. Kein
 USB-Installieren ohne Oberfläche. Exit-Codes wie `--setup`.
 
 ## Ablage
-- Android-Werkzeuge: `.tools/android/` (SDK-Wurzel mit `cmdline-tools/latest`,
+- Android-Werkzeuge: `.tools/android/` (SDK-Wurzel mit
   `platforms/android-36`, `build-tools/<ver>`, `ndk/28.2.13676358`,
   `platform-tools`), Zwischenablage `.tools/download/` wie bei Python.
 - SDL3-Quelle: `.tools/src/SDL3-3.4.10/`.
