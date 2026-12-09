@@ -22,6 +22,11 @@
 // Die Startseite erscheint auch, wenn nur ein Spiel installiert ist.
 // Vor jedem Start bekommt das Spiel die gemeinsamen Einstellungen, nach dem
 // Ende wandern seine Änderungen daran zurück (shared_settings.h).
+//   --project-root Projektordner (Standard: gesucht ab dem Launcher, siehe
+//                  setup_logic.h); Spiele dann zuerst unter <projekt>/play/games
+//   --setup-page <n>  Assistent auf Seite n öffnen, Disc-Felder aus der
+//                  Installation, Arbeit der Seite starten (Tests, Bildschirmfotos)
+//   --shot-delay <ms> Bildschirmfoto erst nach ms Millisekunden (Standard: Bild 5)
 //   --setup        Setup ohne Oberfläche (setup_headless.h): Discs prüfen,
 //                  bauen, nach <projekt>/play installieren. Danach beenden.
 //   -- <args...>   alles danach wird an das Spiel durchgereicht, {id} wird
@@ -29,6 +34,8 @@
 #include "games.h"
 #include "graphics_presets.h"
 #include "setup_headless.h"
+#include "setup_logic.h"
+#include "setup_wizard.h"
 #include "shared_settings.h"
 #include "texture_pack_import.h"
 
@@ -67,6 +74,8 @@ struct Options {
     bool hidden = false;
     bool quit_after_game = false;
     bool setup = false;
+    int setup_page = -1;
+    int shot_delay = 0;
     HeadlessOptions headless;
     std::vector<std::string> game_args;  // nach "--"
 };
@@ -84,14 +93,17 @@ std::string exe_suffix() {
 #endif
 }
 
-// Sucht die EXE eines Spiels. Reihenfolge: --games-dir, Paket-Layout neben
-// dem Launcher (<launcher>/games/<id>/), dann Repo-Builds (Release vor Dev).
+// Sucht die EXE eines Spiels. Reihenfolge: --games-dir, Installation des
+// Setups (<projekt>/play/games/<id>/), Paket-Layout neben dem Launcher
+// (<launcher>/games/<id>/), dann Repo-Builds (Release vor Dev).
 GameEntry find_game(const CollectionGame& g, const std::string& base_dir,
-                    const std::string& games_dir, const std::string& games_root) {
+                    const std::string& games_dir, const std::string& games_root,
+                    const std::string& project_root) {
     GameEntry e{&g, "", ""};
     const std::string exe = std::string(g.exe_name) + exe_suffix();
     std::vector<std::string> dirs;
     if (!games_dir.empty()) dirs.push_back(games_dir + "/" + g.id + "/");
+    if (!project_root.empty()) dirs.push_back(project_root + "/play/games/" + g.id + "/");
     dirs.push_back(base_dir + "games/" + g.id + "/");
     dirs.push_back(games_root + "/" + g.id + "/build-release/");
     dirs.push_back(games_root + "/" + g.id + "/build-dev/");
@@ -207,6 +219,15 @@ Options parse_args(int argc, char** argv) {
         else if (a == "--hidden") o.hidden = true;
         else if (a == "--quit-after-game") o.quit_after_game = true;
         else if (a == "--setup") o.setup = true;
+        else if (a == "--shot-delay") {
+            std::string n;
+            next(n);
+            o.shot_delay = SDL_atoi(n.c_str());
+        } else if (a == "--setup-page") {
+            std::string n;
+            next(n);
+            o.setup_page = SDL_atoi(n.c_str());
+        }
         else if (a == "--bios") next(o.headless.bios);
         else if (a == "--build-type") next(o.headless.build_type);
         else if (a == "--project-root") next(o.headless.project_root);
@@ -328,19 +349,27 @@ int main(int argc, char** argv) {
     }
     const std::string base_dir = SDL_GetBasePath() ? SDL_GetBasePath() : "./";
     if (opt.games_root.empty()) opt.games_root = base_dir + "../../games";
+    // Projektordner (Quellpaket) für Setup und Installation unter play/.
+    const std::string project_root = find_project_root(base_dir, opt.headless.project_root);
     // Gemeinsame Einstellungen gehören in einen beschreibbaren Ordner: beim
-    // AppImage neben die Spielordner (--games-dir), sonst neben den Launcher.
+    // AppImage neben die Spielordner (--games-dir), im Quellpaket nach
+    // play/config (neben die Installation), sonst neben den Launcher.
     if (opt.config_dir.empty())
-        opt.config_dir = opt.games_dir.empty() ? base_dir + "config" : opt.games_dir + "/../config";
+        opt.config_dir = !opt.games_dir.empty() ? opt.games_dir + "/../config"
+                         : !project_root.empty() ? project_root + "/play/config"
+                                                 : base_dir + "config";
     if (opt.config_dir.back() != '/') opt.config_dir += '/';
 
     std::vector<GameEntry> games;
-    for (int i = 0; i < kGameCount; i++) {
-        games.push_back(find_game(kGames[i], base_dir, opt.games_dir, opt.games_root));
-        SDL_Log("itf-collection: %s %s", kGames[i].id,
-                games.back().exe_path.empty() ? "nicht gebaut"
-                                              : games.back().exe_path.c_str());
-    }
+    auto scan_games = [&]() {
+        games.clear();
+        for (int i = 0; i < kGameCount; i++) {
+            games.push_back(find_game(kGames[i], base_dir, opt.games_dir, opt.games_root, project_root));
+            SDL_Log("itf-collection: %s %s", kGames[i].id,
+                    games.back().exe_path.empty() ? "nicht gebaut" : games.back().exe_path.c_str());
+        }
+    };
+    scan_games();
 
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
@@ -385,6 +414,13 @@ int main(int argc, char** argv) {
     TextureImport tex;
     texture_refresh(tex, games);
 
+    Wizard wizard;
+    WizardContext wctx;
+    wctx.root = project_root;
+    wctx.exe_path = base_dir + "itf-collection" + exe_suffix();
+    wctx.window = window;
+    wctx.scale = scale;
+
     int frame = 0;
     bool running = true;
     int pending_launch = -1;
@@ -407,7 +443,15 @@ int main(int argc, char** argv) {
         // einzige Spiel direkt (Phase 7b).
         int ready = 0;
         for (const auto& g : games) ready += g.exe_path.empty() ? 0 : 1;
-        SDL_Log("itf-collection: Startseite: %d Spiel%s", ready, ready == 1 ? "" : "e");
+        if (ready == 0 || opt.setup_page >= 0) {
+            // Ohne Spiel führt der Assistent durch das Setup.
+            wizard_open(wizard, wctx, opt.setup_page >= 0);
+            if (opt.setup_page >= 0 && opt.setup_page <= (int)WizardStep::Done)
+                wizard_goto(wizard, (WizardStep)opt.setup_page);
+            SDL_Log("itf-collection: Startseite: Assistent");
+        } else {
+            SDL_Log("itf-collection: Startseite: %d Spiel%s", ready, ready == 1 ? "" : "e");
+        }
     }
 
     while (running) {
@@ -428,6 +472,27 @@ int main(int argc, char** argv) {
         ImGui::Begin("##main", nullptr,
                      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                          ImGuiWindowFlags_NoSavedSettings);
+        if (wizard.open) {
+            bool any_ready = false;
+            for (const auto& g : games) any_ready = any_ready || !g.exe_path.empty();
+            bool close = wizard_draw(wizard, font_title);
+            if (any_ready && !wizard_busy(wizard) && wizard.step != WizardStep::Done) {
+                ImGui::Spacing();
+                ImGui::Separator();
+                if (ImGui::Button("Zur Startseite")) close = true;
+            }
+            if (close) {
+                wizard_shutdown(wizard);
+                wizard.open = false;
+                scan_games();
+                texture_refresh(tex, games);
+                presets_load(presets, games);
+                presets_refresh(presets, opt.config_dir);
+                selected = -1;
+                for (int i = 0; i < (int)games.size(); i++)
+                    if (!games[i].exe_path.empty()) { selected = i; break; }
+            }
+        } else {  // Startseite mit den Spielen
         ImGui::PushFont(font_title);
         ImGui::TextUnformatted("International Track & Field Collection");
         ImGui::PopFont();
@@ -587,8 +652,13 @@ int main(int argc, char** argv) {
         ImGui::EndDisabled();
         ImGui::SameLine();
         if (ImGui::Button("Beenden", ImVec2(200 * scale, 0))) running = false;
-        if (selected < 0)
-            ImGui::TextDisabled("Noch kein Spiel gebaut: tools/build_all.sh --itf1996 <cue>");
+        if (!project_root.empty()) {
+            ImGui::SameLine();
+            ImGui::BeginDisabled(tex_busy);
+            if (ImGui::Button("Spiel hinzufügen / neu bauen...")) wizard_open(wizard, wctx, true);
+            ImGui::EndDisabled();
+        }
+        }  // Startseite
         ImGui::End();
 
         ImGui::Render();
@@ -599,7 +669,10 @@ int main(int argc, char** argv) {
         glClear(GL_COLOR_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
-        if (!opt.shot_path.empty() && frame == 5) {
+        static Uint64 shot_at = SDL_GetTicks() + (Uint64)opt.shot_delay;
+        static bool shot_done = false;
+        if (!opt.shot_path.empty() && !shot_done && frame >= 5 && SDL_GetTicks() >= shot_at) {
+            shot_done = true;
             SDL_Log("itf-collection: Screenshot %s %s", opt.shot_path.c_str(),
                     write_shot(window, opt.shot_path) ? "ok" : "FEHLER");
         }
@@ -628,6 +701,7 @@ int main(int argc, char** argv) {
     }
 
     if (tex.worker.joinable()) tex.worker.join();
+    wizard_shutdown(wizard);  // laufendes Bauen sauber abbrechen
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();

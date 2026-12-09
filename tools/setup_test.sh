@@ -45,6 +45,14 @@ expect() {  # expect <exit> <beschreibung> <args...>
     echo "ok: $what (Exit $rc)"
 }
 
+# Startseite ohne installiertes Spiel: der Assistent (Fenster versteckt, nach 8 s beendet).
+startpage() {  # startpage <erwartete Logzeile> <beschreibung>
+    ( SDL_AUDIODRIVER=dummy timeout 8 "$L" --hidden --shot "$BASE/$2.png" ) > "$BASE/$2.log" 2>&1 || true
+    grep -q "$1" "$BASE/$2.log" || { echo "FEHLER: Startseite ($2): erwartet \"$1\""; cat "$BASE/$2.log"; exit 1; }
+    echo "ok: Startseite $2"
+}
+startpage "Startseite: Assistent" leer
+
 expect 2 "ohne Disc"
 mv "$FRESH" "$BASE/ITF Prüfung"
 rc=0; "$BASE/ITF Prüfung/launcher/build-dev/itf-collection" --setup --itf1996 "$D1" > "$BASE/setup-umlaut.log" 2>&1 || rc=$?
@@ -67,4 +75,5 @@ check_game() {  # check_game <id> <exe> <disc>
 }
 check_game itf1996 International_Track___Field "$D1"
 [[ -n "$D2" ]] && check_game itf2000 International_Track___Field_2 "$D2"
+startpage "Startseite: $(( ${#ARGS[@]} / 2 )) Spiel" installiert
 echo "== Setup-Test bestanden"

@@ -26,6 +26,7 @@ add_executable(itf-collection
     src/setup_files.cpp
     src/setup_process.cpp
     src/setup_headless.cpp
+    src/setup_wizard.cpp
     ${JSON11_DIR}/json11.cpp
     src/shared_settings.cpp
     src/graphics_presets.cpp

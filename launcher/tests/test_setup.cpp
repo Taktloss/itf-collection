@@ -80,6 +80,11 @@ static void touch(const std::string& p) {
     std::ofstream(p) << "x";
 }
 
+static bool same_dir(const std::string& a, const std::string& b) {
+    std::error_code ec;
+    return !a.empty() && std::filesystem::equivalent(std::filesystem::u8path(a), std::filesystem::u8path(b), ec);
+}
+
 static void logic_tests() {
     const std::vector<std::string> py = {"/usr/bin/python3"};
     const std::string disc = "/x/International Track & Field (Europe).cue";
@@ -127,11 +132,11 @@ static void logic_tests() {
     const std::string root = tmpdir("root");
     touch(root + "/tools/build_all.py");
     std::filesystem::create_directories(root + "/launcher/build-dev");
-    check(find_project_root(root + "/launcher/build-dev", "") == root, "root_dev_build");
-    check(find_project_root(root, "") == root, "root_zip_layout");
+    check(same_dir(find_project_root(root + "/launcher/build-dev", ""), root), "root_dev_build");
+    check(same_dir(find_project_root(root, ""), root), "root_zip_layout");
     const std::string other = tmpdir("root_other");
     touch(other + "/tools/build_all.py");
-    check(find_project_root(root, other) == other, "root_override_wins");
+    check(same_dir(find_project_root(root, other), other), "root_override_wins");
     check(find_project_root(tmpdir("root_none"), "").empty(), "root_none");
 
     // Python

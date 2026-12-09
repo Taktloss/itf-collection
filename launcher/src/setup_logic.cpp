@@ -133,9 +133,9 @@ DiscStatus classify_disc(bool file_exists, int exit_this, bool verified_this, in
 std::string disc_status_text(DiscStatus s, const CollectionGame& g, const CollectionGame* other) {
     switch (s) {
     case DiscStatus::Empty: return "";
-    case DiscStatus::Checking: return "Wird geprüft …";
+    case DiscStatus::Checking: return "Wird geprüft...";
     case DiscStatus::Ok: return std::string(g.title) + " (" + g.serial + ") erkannt";
-    case DiscStatus::Unknown: return "Unbekanntes Image – Prüfsumme passt nicht";
+    case DiscStatus::Unknown: return "Unbekanntes Image: Prüfsumme passt nicht";
     case DiscStatus::WrongGame:
         return std::string("Falsches Spiel: das ist ") + (other ? other->title : "ein anderes Spiel");
     case DiscStatus::Missing: return "Datei nicht gefunden";
