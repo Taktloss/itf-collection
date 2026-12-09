@@ -66,5 +66,8 @@ target_link_libraries(launcher_texture_import_test PRIVATE ZLIB::ZLIB)
 
 # Setup-Assistent: Logik ohne Oberfläche (Ereignisse, Befehle, Dateien).
 set(JSON11_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../psxrecomp/runtime/third_party/json11")
-add_executable(launcher_setup_test tests/test_setup.cpp src/setup_events.cpp src/setup_logic.cpp ${JSON11_DIR}/json11.cpp)
+add_executable(launcher_setup_test tests/test_setup.cpp src/setup_events.cpp src/setup_logic.cpp src/setup_files.cpp ${JSON11_DIR}/json11.cpp)
 target_include_directories(launcher_setup_test PRIVATE src ${JSON11_DIR})
+if(WIN32)
+    target_link_libraries(launcher_setup_test PRIVATE ole32 uuid shell32)
+endif()

@@ -1,6 +1,9 @@
 // Tests der Setup-Logik ohne Oberfläche (src/setup_*.h).
 #include "setup_events.h"
 #include "setup_logic.h"
+#include "setup_files.h"
+#include <cstdlib>
+#include <sstream>
 
 #include <algorithm>
 #include <filesystem>
@@ -159,9 +162,70 @@ static void logic_tests() {
     check(writable && free_b > 0, "probe_root");
 }
 
+static std::string slurp(const std::string& p) {
+    std::ifstream f(p);
+    std::stringstream ss;
+    ss << f.rdbuf();
+    return ss.str();
+}
+
+static void write(const std::string& p, const std::string& text) {
+    std::filesystem::create_directories(std::filesystem::path(p).parent_path());
+    std::ofstream(p) << text;
+}
+
+static void files_tests() {
+    const std::string g = tmpdir("disc_cfg");
+    check(read_disc_cfg(g).empty(), "disc_cfg_missing");
+    write(g + "/disc.cfg", "/d/International Track & Field (Europe).cue\r\nrest\n");
+    check(read_disc_cfg(g) == "/d/International Track & Field (Europe).cue", "disc_cfg_crlf");
+
+    const std::string old_root = tmpdir("old"), new_root = tmpdir("new");
+    const std::string og = old_root + "/play/games/itf1996", ng = new_root + "/play/games/itf1996";
+    write(og + "/mc/a.mcd", "save");
+    write(og + "/settings.toml", "alt");
+    write(og + "/keybinds.ini", "tasten");
+    write(og + "/mods/texture-packs/p/x.png", "png");
+    write(og + "/mods/state.toml", "state");
+    write(og + "/International_Track___Field", "exe");
+    write(og + "/game.toml", "toml");
+    write(old_root + "/play/config/settings.toml", "gemeinsam");
+    write(ng + "/settings.toml", "neu");
+    MigrateResult m = migrate_install(old_root, new_root);
+    check(m.ok && m.files == 5, "migrate_counts");
+    check(slurp(ng + "/mc/a.mcd") == "save" && slurp(ng + "/mods/texture-packs/p/x.png") == "png" &&
+          slurp(ng + "/mods/state.toml") == "state" && slurp(ng + "/keybinds.ini") == "tasten" &&
+          slurp(new_root + "/play/config/settings.toml") == "gemeinsam", "migrate_copies_user_files");
+    check(!std::filesystem::exists(ng + "/International_Track___Field") &&
+          !std::filesystem::exists(ng + "/game.toml"), "migrate_skips_program");
+    check(slurp(ng + "/settings.toml") == "neu", "migrate_keeps_existing");
+    check(slurp(og + "/mc/a.mcd") == "save", "migrate_keeps_old");
+
+    // MigrateTest.rejects_non_install_and_self
+    const std::string empty = tmpdir("not_install");
+    m = migrate_install(empty, new_root);
+    check(!m.ok && m.files == 0 && !m.message.empty(), "rejects_non_install");
+    m = migrate_install(new_root, new_root + "/.");
+    check(!m.ok && m.files == 0, "rejects_self");
+
+    const std::string d = desktop_entry("/home/a b/ITF \"x\"/itf-collection", "/i/icon.png");
+    check(d.find("[Desktop Entry]\n") == 0 && d.find("Categories=Game;") != std::string::npos &&
+          d.find("Exec=\"/home/a b/ITF \\\"x\\\"/itf-collection\"\n") != std::string::npos &&
+          d.find("Icon=/i/icon.png") != std::string::npos, "desktop_entry");
+
+#ifndef _WIN32
+    const std::string xdg = tmpdir("xdg");
+    setenv("XDG_DATA_HOME", xdg.c_str(), 1);
+    check(create_shortcut("/opt/itf/itf-collection") &&
+          slurp(xdg + "/applications/itf-collection.desktop").find("Exec=\"/opt/itf/itf-collection\"") !=
+              std::string::npos, "create_shortcut_linux");
+#endif
+}
+
 int main() {
     events_tests();
     logic_tests();
+    files_tests();
     if (failures == 0) std::printf("alle Prüfungen bestanden\n");
     return failures == 0 ? 0 : 1;
 }
