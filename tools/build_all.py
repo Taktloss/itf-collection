@@ -55,6 +55,8 @@ Exit-Codes: 0 ok, 1 Build-Fehler, 2 Aufruffehler, 3 Disc passt nicht.
 from __future__ import annotations
 
 import os
+import shutil
+import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -162,6 +164,8 @@ def ipo_enabled(opts: Options) -> bool:
 
 def compiler_args(opts: Options, root: Path, host_is_windows: bool) -> list[str]:
     """Compiler-Auswahl für Spiele und Launcher (ohne android)."""
+    if opts.platform == "android":
+        return []  # NDK-Toolchain-Datei, je ABI (android_args)
     if opts.platform == "windows":
         if host_is_windows:
             return []  # Clang kommt über CC/CXX aus dem Werkzeugpaket
@@ -188,3 +192,244 @@ def cmake_game_args(opts: Options, root: Path, game: str, host_is_windows: bool)
              "-DPSXRECOMP_REQUIRE_GAME_C=ON", f"-DPSX_DEBUG_TOOLS={debug_tools}",
              "-DPSXRECOMP_FORCE_SETUP_HOST=OFF", "-DPSXRECOMP_ALLOW_NO_BIOS=OFF"]
     return args
+
+
+# ---- Ablauf -----------------------------------------------------------------
+
+class BuildError(Exception):
+    """Ein Schritt ist fehlgeschlagen; code ist der Exit-Code (1, 2 oder 3)."""
+
+    def __init__(self, message: str, code: int = 1):
+        super().__init__(message)
+        self.code = code
+
+
+def planned_games(opts: Options) -> list[str]:
+    if opts.launcher_only:
+        return []
+    return [g for g in GAMES if g in opts.discs]
+
+
+def cli_path(root: Path) -> Path:
+    # ITF_BUILD_CLI nur für Tests.
+    return Path(os.environ.get("ITF_BUILD_CLI", root / "psxrecomp" / "psxrecomp_cli.py"))
+
+
+def generate_cmd(opts: Options, root: Path, game: str, python: str) -> list[str]:
+    proj = root / "games" / game
+    cmd = [python, str(cli_path(root)), "generate", "--config", str(proj / "game.toml"),
+           "--project-root", str(proj), "--disc", opts.discs[game], "--no-toolchain-download"]
+    if opts.bios:
+        cmd += ["--bios", opts.bios]
+    return cmd
+
+
+def ensure_framework_link(proj: Path, root: Path) -> None:
+    """Die psxrecomp-CLI erwartet das Framework unter <projekt>/psxrecomp.
+
+    Lokaler Link auf das gemeinsame Submodul, nicht committet: unter Linux ein
+    Symlink, unter Windows eine Junction (braucht keine Adminrechte).
+    """
+    link = proj / "psxrecomp"
+    is_junction = getattr(os.path, "isjunction", lambda _p: False)
+    if link.is_symlink() or is_junction(link):
+        return
+    if link.exists():
+        raise UsageError(f"Fehler: {link} ist kein Symlink (Setup-Host-Kopie?). Bitte entfernen.")
+    if HOST_IS_WINDOWS:
+        import _winapi
+        _winapi.CreateJunction(str(root / "psxrecomp"), str(link))
+    else:
+        link.symlink_to(Path("..") / ".." / "psxrecomp")
+
+
+def echo(text: str) -> None:
+    print(text, flush=True)
+
+
+def run(cmd: list[str], env: dict | None = None, on_line=None) -> int:
+    """Startet ohne Shell und reicht jede Ausgabezeile an on_line weiter."""
+    on_line = on_line or (lambda line: echo(line))
+    try:
+        p = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             text=True, encoding="utf-8", errors="replace")
+    except OSError as e:
+        on_line(f"Fehler: {cmd[0]} lässt sich nicht starten ({e})")
+        return 127
+    assert p.stdout is not None
+    for line in p.stdout:
+        on_line(line.rstrip("\r\n"))
+    return p.wait()
+
+
+def check(rc: int, what: str) -> None:
+    if rc != 0:
+        raise BuildError(f"{what} fehlgeschlagen (Exit {rc})", rc if rc in (2, 3) else 1)
+
+
+class Builder:
+    def __init__(self, opts: Options, root: Path):
+        self.opts = opts
+        self.root = root
+        self.env: dict | None = None
+        self.ndk: Path | None = None
+
+    # -- Vorbereitung
+    def prepare(self) -> None:
+        o, root = self.opts, self.root
+        if o.platform == "windows" and not HOST_IS_WINDOWS and shutil.which("x86_64-w64-mingw32-gcc") is None:
+            raise UsageError("Fehler: x86_64-w64-mingw32-gcc fehlt (Paket mingw64-gcc-c++)")
+        if o.platform == "android":
+            if HOST_IS_WINDOWS:
+                raise UsageError("Fehler: android geht nur unter Linux")
+            sdk = Path(os.environ.get("ANDROID_HOME", Path.home() / "Android/Sdk"))
+            ndk = os.environ.get("ANDROID_NDK_HOME")
+            if not ndk:
+                cands = sorted((sdk / "ndk").glob("*"), key=lambda p: [int(x) if x.isdigit() else x
+                                                                     for x in p.name.split(".")])
+                ndk = str(cands[-1]) if cands else ""
+            self.ndk = Path(ndk)
+            if not (self.ndk / "build/cmake/android.toolchain.cmake").is_file():
+                raise UsageError("Fehler: Android-NDK nicht gefunden (ANDROID_NDK_HOME)")
+            sdl = os.environ.get("PSX_SDL3_SOURCE_DIR",
+                                 str(Path.home() / ".cache/itf-collection/src/SDL3-3.4.10"))
+            if not (Path(sdl) / "CMakeLists.txt").is_file():
+                raise UsageError(f"Fehler: SDL3-Quelle fehlt ({sdl}, Version laut "
+                                 "psxrecomp/third_party/deps.manifest)")
+            self.env = dict(os.environ, PSX_SDL3_SOURCE_DIR=sdl)
+        if not cli_path(root).is_file():
+            raise UsageError("Fehler: psxrecomp fehlt – git submodule update --init --recursive")
+        if not (root / "recomp-ui/recomp_ui.cmake").is_file():
+            raise UsageError("Fehler: recomp-ui fehlt – git submodule update --init --recursive")
+
+    # -- Schritte
+    def cmake_build(self, src: Path, build: Path, args: list[str], target: str | None) -> None:
+        check(run(["cmake", "-S", str(src), "-B", str(build)] + args, self.env), "cmake")
+        cmd = ["cmake", "--build", str(build)]
+        if target:
+            cmd += ["--target", target]
+        if self.opts.jobs:
+            cmd += ["-j", str(self.opts.jobs)]
+        check(run(cmd, self.env), "Build")
+
+    def build_game(self, game: str) -> bool:
+        o, root = self.opts, self.root
+        proj = root / "games" / game
+        if not (proj / "game.toml").is_file():
+            echo(f"== {game}: noch kein Projekt unter games/{game} – übersprungen")
+            return False
+        disc = o.discs[game]
+        if not Path(disc).is_file():
+            raise BuildError(f"Fehler: Disc für {game} nicht gefunden: {disc}", 2)
+        ensure_framework_link(proj, root)
+        echo(f"== {game}: Codegen aus {Path(disc).name}")
+        if not o.skip_generate:
+            check(run(generate_cmd(o, root, game, sys.executable), self.env), "Codegen")
+        base = cmake_game_args(o, root, game, HOST_IS_WINDOWS)
+        if o.platform == "android":
+            for abi in o.android_abis:
+                d = build_dir_name(o, abi)
+                echo(f"== {game}: Build ({o.build_type}) nach games/{game}/{d}")
+                self.cmake_build(proj, proj / d, base + [
+                    f"-DCMAKE_TOOLCHAIN_FILE={self.ndk / 'build/cmake/android.toolchain.cmake'}",
+                    f"-DANDROID_ABI={abi}", "-DANDROID_PLATFORM=android-29"], "psx-runtime")
+        else:
+            d = build_dir_name(o)
+            echo(f"== {game}: Build ({o.build_type}) nach games/{game}/{d}")
+            self.cmake_build(proj, proj / d, base, "psx-runtime")
+        return True
+
+    def build_launcher(self) -> None:
+        o = self.opts
+        d = build_dir_name(o)
+        echo(f"== launcher: Build ({o.build_type}) nach launcher/{d}")
+        args = ["-G", "Ninja", f"-DCMAKE_BUILD_TYPE={'Debug' if o.build_type == 'Debug' else 'Release'}"]
+        args += compiler_args(o, self.root, HOST_IS_WINDOWS)
+        self.cmake_build(self.root / "launcher", self.root / "launcher" / d, args, None)
+
+    def build_android_apk(self) -> None:
+        """Spielbibliotheken (gestrippt) und Spieldateien nach android/build/stage,
+        dann das APK. Spiele ohne Build fehlen einfach."""
+        o, root = self.opts, self.root
+        stage = root / "android/build/stage"
+        strip = self.ndk / "toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+        shutil.rmtree(stage, ignore_errors=True)
+        (stage / "jniLibs").mkdir(parents=True)
+        (stage / "assets/games").mkdir(parents=True)
+        n = 0
+        for game in GAMES:
+            data = None
+            for abi in o.android_abis:
+                d = root / "games" / game / build_dir_name(o, abi)
+                libs = sorted(d.glob("lib*.so")) if d.is_dir() else []
+                if not libs:
+                    continue
+                (stage / "jniLibs" / abi).mkdir(parents=True, exist_ok=True)
+                check(run([str(strip), "--strip-unneeded", "-o",
+                           str(stage / "jniLibs" / abi / libs[0].name), str(libs[0])]), "strip")
+                data = d
+            if data is None:
+                echo(f"== {game}: kein Android-Build – nicht im APK")
+                continue
+            g = stage / "assets/games" / game
+            g.mkdir(parents=True)
+            # Wie tools/package.sh: keine persönlichen Dateien, keine Disc.
+            for f in ("game.toml", "game_options.toml"):
+                shutil.copy2(data / f, g / f)
+            for sub in ("bios", "mods", "assets"):
+                if (data / sub).is_dir():
+                    shutil.copytree(data / sub, g / sub)
+            shutil.copy2(root / "shared/input/keybinds.ini", g / "keybinds.ini")
+            shutil.copy2(root / "shared/graphics_presets.toml", g / "graphics_presets.toml")
+            n += 1
+        if n == 0:
+            raise BuildError("Fehler: kein Spiel für Android gebaut")
+        check(run([str(root / "tools/android/build_apk.sh"), "--stage", str(stage),
+                   "--out", str(root / "android/build/ITF-Collection.apk")]), "APK")
+
+    def run_all(self) -> None:
+        o = self.opts
+        self.prepare()
+        for game in GAMES:
+            if game in planned_games(o):
+                try:
+                    self.build_game(game)
+                except BuildError as e:
+                    if str(e).startswith("Fehler"):
+                        print(e, file=sys.stderr, flush=True)
+                    print(f"== {game}: fehlgeschlagen (Exit {e.code})", file=sys.stderr, flush=True)
+                    raise
+            elif not o.launcher_only:
+                echo(f"== {game}: keine Disc angegeben – übersprungen")
+        if o.platform == "android":
+            try:
+                self.build_android_apk()
+            except BuildError:
+                print("== android: APK fehlgeschlagen", file=sys.stderr, flush=True)
+                raise
+        elif not o.no_launcher:
+            try:
+                self.build_launcher()
+            except BuildError:
+                print("== launcher: fehlgeschlagen", file=sys.stderr, flush=True)
+                raise
+        echo("== fertig")
+
+
+def main(argv: list[str], root: Path = ROOT) -> int:
+    if any(a in ("-h", "--help") for a in argv):
+        print(__doc__)
+        return 0
+    try:
+        opts = parse_args(argv)
+        Builder(opts, root).run_all()
+    except UsageError as e:
+        print(e, file=sys.stderr)
+        return 2
+    except BuildError as e:
+        return e.code
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

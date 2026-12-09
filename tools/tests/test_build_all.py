@@ -7,8 +7,33 @@ TOOLS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(TOOLS))
 ROOT = TOOLS.parent
 
+import os  # noqa: E402
+import tempfile  # noqa: E402
+
 from build_all import (  # noqa: E402
-    UsageError, build_dir_name, cmake_game_args, ipo_enabled, parse_args)
+    UsageError, build_dir_name, cmake_game_args, ensure_framework_link, generate_cmd,
+    ipo_enabled, main, parse_args, planned_games)
+
+
+def main_with_fake_cli(exit_code: int) -> tuple[int, Path]:
+    """main() in einem tmp-Projektbaum mit einem CLI, das sofort exit_code liefert."""
+    tmp = Path(tempfile.mkdtemp())
+    (tmp / "games/itf1996").mkdir(parents=True)
+    (tmp / "games/itf1996/game.toml").write_text("")
+    (tmp / "psxrecomp").mkdir()
+    (tmp / "recomp-ui").mkdir()
+    (tmp / "recomp-ui/recomp_ui.cmake").write_text("")
+    cli = tmp / "fake_cli.py"
+    cli.write_text(f"import sys\nopen(r'{tmp / 'called'}', 'w').write(' '.join(sys.argv[1:]))\n"
+                   f"sys.exit({exit_code})\n")
+    disc = tmp / "a & b.cue"
+    disc.write_text("")
+    os.environ["ITF_BUILD_CLI"] = str(cli)
+    try:
+        rc = main(["--itf1996", str(disc), "--no-launcher"], root=tmp)
+    finally:
+        del os.environ["ITF_BUILD_CLI"]
+    return rc, tmp
 
 
 class OptionsTest(unittest.TestCase):
@@ -83,6 +108,51 @@ class OptionsTest(unittest.TestCase):
         a = cmake_game_args(parse_args(["--itf1996", "a", "--platform", "windows"]), ROOT, "itf1996", True)
         self.assertIn("-DCMAKE_CXX_FLAGS=-DFMT_CONSTEVAL=", a)
         self.assertFalse(any(x.startswith("-DCMAKE_TOOLCHAIN_FILE") for x in a))
+
+
+class FlowTest(unittest.TestCase):
+    def test_generate_args_keep_path(self):
+        disc = "/x/International Track & Field (Europe)/ITF & Co ä.cue"
+        c = generate_cmd(parse_args(["--itf1996", disc]), ROOT, "itf1996", "py")
+        self.assertEqual(c[0], "py")
+        self.assertEqual(c[c.index("--disc") + 1], disc)
+        self.assertEqual(c[c.index("--config") + 1], str(ROOT / "games/itf1996/game.toml"))
+        self.assertIn("--no-toolchain-download", c)
+        self.assertNotIn("--bios", c)
+        b = generate_cmd(parse_args(["--itf1996", disc, "--bios", "x.bin"]), ROOT, "itf1996", "py")
+        self.assertEqual(b[b.index("--bios") + 1], "x.bin")
+
+    def test_only_one_disc_plans_one_game(self):
+        self.assertEqual(planned_games(parse_args(["--itf2000", "b.cue"])), ["itf2000"])
+        self.assertEqual(planned_games(parse_args(["--itf2000", "b", "--itf1996", "a"])),
+                         ["itf1996", "itf2000"])
+        self.assertEqual(planned_games(parse_args(["--launcher-only"])), [])
+
+    def test_exit_code_from_generate(self):
+        rc, tmp = main_with_fake_cli(exit_code=3)
+        self.assertEqual(rc, 3)
+        self.assertIn("a & b.cue", (tmp / "called").read_text())
+        self.assertFalse((tmp / "games/itf1996/build-release").exists())
+
+    def test_missing_disc_is_usage_error(self):
+        rc, tmp = main_with_fake_cli(exit_code=0)
+        (tmp / "a & b.cue").unlink()
+        rc = main(["--itf1996", str(tmp / "a & b.cue"), "--no-launcher"], root=tmp)
+        self.assertEqual(rc, 2)
+
+    def test_framework_link_created(self):
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "psxrecomp").mkdir()
+        (tmp / "games/x").mkdir(parents=True)
+        ensure_framework_link(tmp / "games/x", tmp)
+        self.assertTrue((tmp / "games/x/psxrecomp").resolve() == (tmp / "psxrecomp").resolve())
+        ensure_framework_link(tmp / "games/x", tmp)  # zweites Mal: nichts passiert
+
+    def test_framework_link_rejects_real_dir(self):
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "games/x/psxrecomp").mkdir(parents=True)
+        with self.assertRaises(UsageError):
+            ensure_framework_link(tmp / "games/x", tmp)
 
 
 if __name__ == "__main__":
