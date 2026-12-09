@@ -149,6 +149,17 @@ Am 2026-12-06 vom Nutzer so gewählt (Phase 5).
 - **Grund:** 16:10-Bildschirme (u. a. das Testtablet) sollen ohne Ränder laufen. Die Automatik deckt beliebige Fenster ab, die festen Werte bleiben für reproduzierbare Darstellung.
 - **Verworfen:** nur 16:9/16:10 ohne Automatik; immer automatisch ohne Auswahl.
 
+### 2026-12-09 · Setup-Assistent im Collection-Launcher
+- **Entscheidung (Nutzer):** Der Setup-Assistent aus Phase 9 ist Teil des Collection-Launchers. Ohne gebaute Spiele zeigt die Startseite den Assistenten, sonst gibt es „Spiel hinzufügen / neu bauen“. Für Skripte gibt es `itf-collection --setup …` ohne Oberfläche.
+- **Grund:** Ein Programm statt zwei; der Launcher enthält keinen Spielcode und lässt sich veröffentlichen. Der eingebaute Assistent von psxrecomp (`ENABLE_SETUP_WIZARD`) arbeitet je Spiel, kennt die Collection nicht und baut nur mit Clang (fmt-Problem, NOTES Phase 2).
+- **Verworfen:** eigenes Programm `itf-setup` (doppelter UI-Code), psxrecomp-Assistent je Spiel (kein Collection-Ablauf).
+
+### 2026-12-09 · Build-Weg in Python
+- **Entscheidung (Nutzer):** `tools/build_all.py` wird der einzige Build-Weg auf allen Plattformen. `tools/build_all.sh` bleibt als dünne Hülle mit denselben Optionen. Der Assistent ruft das Python-Skript auf.
+- **Grund:** Auf einem frischen Windows-PC gibt es kein Bash; Python braucht psxrecomp für den Codegen ohnehin.
+- **Verworfen:** Bash für Windows mitliefern (busybox-w32/MSYS2: weitere Abhängigkeit), Build-Schritte im Assistenten selbst (zweiter Build-Weg).
+- **Folge:** CLAUDE.md nennt `tools/build_all.py` als einzigen Build-Weg, sobald es da ist.
+
 ### 2026-12-09 · Startseite auch mit nur einem Spiel
 - **Entscheidung (Nutzer):** Der Desktop-Launcher zeigt die Startseite auch, wenn nur ein Spiel installiert ist. Der Direktstart aus Phase 7b entfällt.
 - **Grund:** Texturpaket-Import und Grafik-Preset liegen auf der Startseite; mit Direktstart wären sie für Spieler mit nur einer Disc nicht erreichbar. Android zeigte die Startseite schon immer.
