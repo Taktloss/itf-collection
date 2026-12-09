@@ -18,8 +18,15 @@ find_package(OpenGL REQUIRED)
 # zlib: Entpacken von Texturpaketen (ZIP). Die Spiele brauchen es ohnehin.
 find_package(ZLIB REQUIRED)
 
+set(JSON11_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../psxrecomp/runtime/third_party/json11")
 add_executable(itf-collection
     src/main.cpp
+    src/setup_events.cpp
+    src/setup_logic.cpp
+    src/setup_files.cpp
+    src/setup_process.cpp
+    src/setup_headless.cpp
+    ${JSON11_DIR}/json11.cpp
     src/shared_settings.cpp
     src/graphics_presets.cpp
     src/texture_pack_rules.cpp
@@ -32,7 +39,7 @@ add_executable(itf-collection
     ${RUI_THIRD}/imgui/backends/imgui_impl_sdl3.cpp
     ${RUI_THIRD}/imgui/backends/imgui_impl_opengl3.cpp
 )
-target_include_directories(itf-collection PRIVATE src ${RUI_THIRD} ${RUI_THIRD}/imgui)
+target_include_directories(itf-collection PRIVATE src ${RUI_THIRD} ${RUI_THIRD}/imgui ${JSON11_DIR})
 target_link_libraries(itf-collection PRIVATE SDL3::SDL3 OpenGL::GL ZLIB::ZLIB)
 if(WIN32)
     set_target_properties(itf-collection PROPERTIES WIN32_EXECUTABLE ON)
@@ -65,9 +72,10 @@ target_include_directories(launcher_texture_import_test PRIVATE src ${RUI_THIRD}
 target_link_libraries(launcher_texture_import_test PRIVATE ZLIB::ZLIB)
 
 # Setup-Assistent: Logik ohne Oberfläche (Ereignisse, Befehle, Dateien).
-set(JSON11_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../psxrecomp/runtime/third_party/json11")
 add_executable(launcher_setup_test tests/test_setup.cpp src/setup_events.cpp src/setup_logic.cpp src/setup_files.cpp ${JSON11_DIR}/json11.cpp)
 target_include_directories(launcher_setup_test PRIVATE src ${JSON11_DIR})
 if(WIN32)
+    # Verknüpfung auf dem Desktop (IShellLinkW).
     target_link_libraries(launcher_setup_test PRIVATE ole32 uuid shell32)
+    target_link_libraries(itf-collection PRIVATE ole32 uuid shell32)
 endif()

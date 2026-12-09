@@ -20,6 +20,10 @@ overlay_captures.json
 
 # Spielstände, Testdaten (Replays, Screenshots)
 saves/
+# Installation des Setup-Assistenten (EXEs mit Spielcode, Spielstände) und
+# seine Werkzeuge (Python, Downloads)
+/play/
+/.tools/
 testdata/
 replays/
 

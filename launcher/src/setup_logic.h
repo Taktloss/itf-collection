@@ -25,6 +25,11 @@ std::vector<std::string> python_command(const std::string& root, bool windows,
                                         const std::string& path_env,
                                         const std::function<bool(const std::string&)>& exists);
 
+// python_command mit dem PATH dieses Prozesses und dem echten Dateisystem.
+std::vector<std::string> find_python(const std::string& root);
+// Datei vorhanden (UTF-8-Pfad)?
+bool path_is_file(const std::string& path);
+
 std::vector<std::string> verify_disc_cmd(const std::vector<std::string>& py, const std::string& root,
                                          const std::string& game_id, const std::string& disc,
                                          bool skip_hash);
@@ -52,8 +57,11 @@ constexpr int kMaxRootLenWindows = 80;  // längster Build-Pfad = 2 × Wurzel + 
 constexpr unsigned long long kGiB = 1024ull * 1024 * 1024;
 struct RootCheck {
     bool writable = true, too_long = false, low_space = false;
+    // Nicht-ASCII im Pfad: psxrecomp liest die Liste der erzeugten Quellen mit
+    // file(STRINGS), das an Umlauten trennt; der Build scheitert (docs/NOTES.md).
+    bool non_ascii = false;
     unsigned long long need_bytes = 0, free_bytes = 0;
-    bool ok() const { return writable && !too_long && !low_space; }
+    bool ok() const { return writable && !too_long && !low_space && !non_ascii; }
 };
 RootCheck check_root(const std::string& root, bool windows, int games, bool toolchain_missing,
                      unsigned long long free_bytes, bool writable);

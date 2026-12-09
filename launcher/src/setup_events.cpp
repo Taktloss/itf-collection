@@ -38,6 +38,7 @@ SetupEvent parse_event(const std::string& line) {
     e.game = str(j, "game");
     e.phase = str(j, "phase");
     e.message = str(j, "message");
+    if (e.message.empty()) e.message = str(j, "text");  // log von build_all
     e.id = str(j, "id");
     e.name = str(j, "name");
     e.hint = str(j, "hint");

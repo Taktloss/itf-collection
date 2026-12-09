@@ -22,10 +22,13 @@
 // Die Startseite erscheint auch, wenn nur ein Spiel installiert ist.
 // Vor jedem Start bekommt das Spiel die gemeinsamen Einstellungen, nach dem
 // Ende wandern seine Änderungen daran zurück (shared_settings.h).
+//   --setup        Setup ohne Oberfläche (setup_headless.h): Discs prüfen,
+//                  bauen, nach <projekt>/play installieren. Danach beenden.
 //   -- <args...>   alles danach wird an das Spiel durchgereicht, {id} wird
 //                  durch die Spiel-ID ersetzt (Tests)
 #include "games.h"
 #include "graphics_presets.h"
+#include "setup_headless.h"
 #include "shared_settings.h"
 #include "texture_pack_import.h"
 
@@ -63,6 +66,8 @@ struct Options {
     std::string config_dir;
     bool hidden = false;
     bool quit_after_game = false;
+    bool setup = false;
+    HeadlessOptions headless;
     std::vector<std::string> game_args;  // nach "--"
 };
 
@@ -201,7 +206,31 @@ Options parse_args(int argc, char** argv) {
         else if (a == "--config-dir") next(o.config_dir);
         else if (a == "--hidden") o.hidden = true;
         else if (a == "--quit-after-game") o.quit_after_game = true;
-        else SDL_Log("itf-collection: unbekannte Option %s", a.c_str());
+        else if (a == "--setup") o.setup = true;
+        else if (a == "--bios") next(o.headless.bios);
+        else if (a == "--build-type") next(o.headless.build_type);
+        else if (a == "--project-root") next(o.headless.project_root);
+        else if (a == "--skip-hash-check") o.headless.skip_hash = true;
+        else if (a == "--allow-download") o.headless.allow_download = true;
+        else if (a == "--jobs") {
+            std::string n;
+            next(n);
+            o.headless.jobs = SDL_atoi(n.c_str());
+            if (o.headless.jobs <= 0) o.headless.errors.push_back("--jobs braucht eine Zahl > 0");
+        } else {
+            bool game = false;
+            for (int g = 0; g < kGameCount; g++) {
+                if (a == std::string("--") + kGames[g].id) {
+                    game = true;
+                    if (i + 1 < argc) o.headless.discs[kGames[g].id] = argv[++i];
+                    else o.headless.errors.push_back(a + " braucht einen Disc-Pfad");
+                }
+            }
+            if (!game) {
+                SDL_Log("itf-collection: unbekannte Option %s", a.c_str());
+                o.headless.errors.push_back("unbekannte Option " + a);
+            }
+        }
     }
     return o;
 }
@@ -286,6 +315,12 @@ void apply_style() {
 
 int main(int argc, char** argv) {
     Options opt = parse_args(argc, argv);
+    if (opt.setup) {
+        if (opt.headless.build_type != "release" && opt.headless.build_type != "dev")
+            opt.headless.errors.push_back("--build-type release|dev");
+        const char* base = SDL_GetBasePath();
+        return run_setup_headless(opt.headless, base ? base : "./");
+    }
 
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
         SDL_Log("itf-collection: SDL_Init: %s", SDL_GetError());

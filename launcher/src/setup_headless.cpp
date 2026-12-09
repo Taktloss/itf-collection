@@ -1,0 +1,193 @@
+// setup_headless.cpp – siehe setup_headless.h.
+#include "setup_headless.h"
+
+#include "games.h"
+#include "setup_logic.h"
+#include "setup_process.h"
+
+#include <SDL3/SDL.h>
+
+#include <cstdio>
+#include <filesystem>
+
+namespace {
+
+#ifdef _WIN32
+constexpr bool kWindows = true;
+#else
+constexpr bool kWindows = false;
+#endif
+
+bool file_exists(const std::string& p) { return path_is_file(p); }
+
+std::string absolute(const std::string& p) {
+    std::error_code ec;
+    auto a = std::filesystem::absolute(std::filesystem::u8path(p), ec);
+    return ec ? p : a.lexically_normal().u8string();
+}
+
+std::string size_text(long long bytes) {
+    if (bytes <= 0) return "Größe unbekannt";
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%.0f MB", bytes / 1e6);
+    return buf;
+}
+
+// Läuft einen Befehl bis zum Ende; Ereignisse an on_event.
+template <class F>
+int run_to_end(const std::vector<std::string>& cmd, const std::string& root, const std::string& log,
+               bool stdin_pipe, F on_event) {
+    SetupProcess p;
+    if (!p.start(cmd, root, log, stdin_pipe)) {
+        std::fprintf(stderr, "Fehler: %s\n", p.error().c_str());
+        return 1;
+    }
+    while (p.running()) {
+        for (const auto& e : p.poll()) on_event(e);
+        SDL_Delay(20);
+    }
+    p.wait();
+    for (const auto& e : p.poll()) on_event(e);
+    return p.exit_code();
+}
+
+const CollectionGame* game_by_id(const std::string& id) {
+    for (int i = 0; i < kGameCount; i++)
+        if (id == kGames[i].id) return &kGames[i];
+    return nullptr;
+}
+
+const CollectionGame* other_game(const CollectionGame* g) {
+    for (int i = 0; i < kGameCount; i++)
+        if (&kGames[i] != g) return &kGames[i];
+    return nullptr;
+}
+
+}  // namespace
+
+int run_setup_headless(const HeadlessOptions& o, const std::string& exe_dir) {
+    for (const auto& e : o.errors) std::fprintf(stderr, "Fehler: %s\n", e.c_str());
+    if (!o.errors.empty()) return 2;
+    if (o.discs.empty()) {
+        std::fprintf(stderr, "Fehler: mindestens eine Disc angeben (--itf1996 <disc>, --itf2000 <disc>)\n");
+        return 2;
+    }
+    const std::string root = find_project_root(exe_dir, o.project_root);
+    if (root.empty()) {
+        std::fprintf(stderr, "Fehler: Projektordner nicht gefunden (tools/build_all.py)\n");
+        return 2;
+    }
+    const auto py = find_python(root);
+    if (py.empty()) {
+        std::fprintf(stderr, "Fehler: Python 3 nicht gefunden%s\n",
+                     kWindows ? " (erwartet unter .tools/python/)" : " (bitte python3 installieren)");
+        return 1;
+    }
+    std::printf("== Projektordner: %s\n", root.c_str());
+
+    // 1. Werkzeuge
+    std::vector<SetupEvent> missing;
+    run_to_end(tools_check_cmd(py, root), root, "", false, [&](const SetupEvent& e) {
+        if (e.kind == EventKind::Missing) missing.push_back(e);
+    });
+    bool fetch = false, blocked = false;
+    for (const auto& m : missing) {
+        if (!m.blocking) {
+            std::printf("Hinweis: %s – %s%s%s\n", m.name.c_str(), m.hint.c_str(),
+                        m.url.empty() ? "" : "\n  Download beim Bauen: ", m.url.c_str());
+        } else if (m.id == "toolchain" && !m.url.empty() && o.allow_download) {
+            fetch = true;
+        } else {
+            blocked = true;
+            std::fprintf(stderr, "Fehlt: %s\n  %s\n", m.name.c_str(), m.hint.c_str());
+            if (!m.url.empty())
+                std::fprintf(stderr, "  Download: %s (%s), mit --allow-download laden\n", m.url.c_str(),
+                             size_text(m.size).c_str());
+        }
+    }
+    if (blocked) return 1;
+
+    unsigned long long free_bytes = 0;
+    bool writable = false;
+    probe_root(root, &free_bytes, &writable);
+    const RootCheck rc = check_root(root, kWindows, (int)o.discs.size(), fetch, free_bytes, writable);
+    if (!rc.writable) std::fprintf(stderr, "Fehler: in %s darf nicht geschrieben werden\n", root.c_str());
+    if (rc.too_long)
+        std::fprintf(stderr, "Fehler: Ordnerpfad zu lang (höchstens %d Zeichen); bitte in einen kurzen "
+                             "Ordner wie C:\\Spiele\\ITF entpacken\n", kMaxRootLenWindows);
+    if (rc.non_ascii)
+        std::fprintf(stderr, "Fehler: Umlaute oder Sonderzeichen im Ordnerpfad (%s); psxrecomp kann so nicht "
+                             "bauen. Bitte in einen Ordner nur mit A–Z, 0–9, Leerzeichen entpacken\n", root.c_str());
+    if (rc.low_space)
+        std::fprintf(stderr, "Fehler: zu wenig Platz: %.1f GB nötig, %.1f GB frei\n", rc.need_bytes / 1e9,
+                     rc.free_bytes / 1e9);
+    if (!rc.ok()) return 1;
+
+    if (fetch) {
+        std::printf("== Werkzeugpaket wird geladen\n");
+        int last = -1;
+        const int code = run_to_end(fetch_toolchain_cmd(py, root), root, "", false, [&](const SetupEvent& e) {
+            if (e.kind == EventKind::Progress && e.total > 0 && e.done * 10LL / e.total != last) {
+                last = (int)(e.done * 10LL / e.total);
+                std::printf("  %d %%\n", last * 10);
+            }
+            if (e.kind == EventKind::Error) std::fprintf(stderr, "%s\n", e.message.c_str());
+        });
+        if (code != 0) return 1;
+    }
+
+    // 2. Discs
+    BuildRequest req;
+    req.bios = o.bios.empty() ? "" : absolute(o.bios);
+    req.build_type = o.build_type;
+    req.jobs = o.jobs;
+    req.skip_hash = o.skip_hash;
+    for (const auto& [id, disc_in] : o.discs) {
+        const CollectionGame* g = game_by_id(id);
+        const CollectionGame* other = other_game(g);
+        const std::string disc = absolute(disc_in);
+        auto verify = [&](const std::string& gid, bool* verified) {
+            return run_to_end(verify_disc_cmd(py, root, gid, disc, false), root, "", false,
+                              [&](const SetupEvent& e) {
+                                  if (e.kind == EventKind::Result && verified) *verified = e.verified;
+                              });
+        };
+        int this_exit = -1, other_exit = -1;
+        bool verified = false;
+        const bool exists = file_exists(disc);
+        if (exists) {
+            this_exit = verify(id, &verified);
+            if (this_exit != 0 && other) other_exit = verify(other->id, nullptr);
+        }
+        const DiscStatus st = classify_disc(exists, this_exit, verified, other_exit);
+        std::printf("%s: %s\n", id.c_str(), disc_status_text(st, *g, other).c_str());
+        if (st == DiscStatus::Ok || (st == DiscStatus::Unknown && o.skip_hash)) {
+            req.discs[id] = disc;
+            continue;
+        }
+        if (st == DiscStatus::Unknown) std::fprintf(stderr, "  mit --skip-hash-check trotzdem versuchen\n");
+        return 3;
+    }
+
+    // 3. Bauen
+    std::error_code ec;
+    std::filesystem::create_directories(std::filesystem::u8path(root + "/play"), ec);
+    const std::string log = root + "/play/setup.log";
+    std::printf("== Bauen (Log: %s)\n", log.c_str());
+    std::string last_line;
+    Uint64 last_tick = 0;
+    const int code = run_to_end(build_cmd(py, root, req), root, log, true, [&](const SetupEvent& e) {
+        if (e.kind == EventKind::Phase) {
+            std::printf("%s: %s\n", e.game.c_str(), e.phase.c_str());
+        } else if (e.kind == EventKind::Progress && e.total > 0 && SDL_GetTicks() - last_tick > 2000) {
+            last_tick = SDL_GetTicks();
+            std::printf("%s: %s %d/%d\n", e.game.c_str(), e.phase.c_str(), e.done, e.total);
+        } else if (e.kind == EventKind::Error) {
+            std::fprintf(stderr, "%s\n", e.message.c_str());
+        }
+        std::fflush(stdout);
+    });
+    if (code == 0) std::printf("== Setup fertig: %s/play/games\n", root.c_str());
+    else std::fprintf(stderr, "== Setup fehlgeschlagen (Exit %d), Log: %s\n", code, log.c_str());
+    return code;
+}

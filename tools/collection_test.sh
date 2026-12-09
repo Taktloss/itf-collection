@@ -16,6 +16,9 @@
 # smoke-opengl.sha256) verglichen, nur die dort genannten Bilder.
 #
 # Aufruf: tools/collection_test.sh --itf1996 <cue> --itf2000 <cue> [--only <fall>]
+#                                  [--games-from <ordner>]
+#   --games-from  Spiele aus <ordner>/<id>/ statt aus dem Paket (z. B. die
+#                 Installation des Setups unter <projekt>/play/games)
 # Exit-Codes: 0 bestanden, 1 Abweichung/Fehler, 2 Aufruffehler.
 set -euo pipefail
 
@@ -23,10 +26,12 @@ ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 PKG="$ROOT/dist/linux/ITF-Collection"
 declare -A DISC=()
 ONLY=""
+GAMES_FROM=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --itf1996|--itf2000) DISC[${1#--}]=$2; shift 2 ;;
         --only) ONLY=$2; shift 2 ;;
+        --games-from) GAMES_FROM=$2; shift 2 ;;
         *) echo "Unbekannte Option: $1" >&2; exit 2 ;;
     esac
 done
@@ -49,7 +54,8 @@ install_pkg() {
 }
 add_game() {
     local dir=$1 g=$2
-    cp -r "$PKG/games/$g" "$dir/games/"
+    cp -r "${GAMES_FROM:-$PKG/games}/$g" "$dir/games/"
+    rm -rf "$dir/games/$g/mc" "$dir/games/$g/settings.toml"
     cp "$ROOT/games/$g/tests/settings.toml" "$dir/games/$g/"
     printf '%s\n' "${DISC[$g]}" > "$dir/games/$g/disc.cfg"
     mkdir -p "$dir/games/$g/mc"

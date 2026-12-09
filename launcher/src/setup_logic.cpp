@@ -1,6 +1,7 @@
 // setup_logic.cpp – siehe setup_logic.h.
 #include "setup_logic.h"
 
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <system_error>
@@ -65,6 +66,21 @@ std::vector<std::string> python_command(const std::string& root, bool windows,
     return {};
 }
 
+bool path_is_file(const std::string& path) {
+    std::error_code ec;
+    return fs::is_regular_file(fs::u8path(path), ec);
+}
+
+std::vector<std::string> find_python(const std::string& root) {
+#ifdef _WIN32
+    const bool windows = true;
+#else
+    const bool windows = false;
+#endif
+    const char* path = std::getenv("PATH");
+    return python_command(root, windows, path ? path : "", path_is_file);
+}
+
 std::vector<std::string> verify_disc_cmd(const std::vector<std::string>& py, const std::string& root,
                                          const std::string& game_id, const std::string& disc,
                                          bool skip_hash) {
@@ -97,7 +113,8 @@ std::vector<std::string> build_cmd(const std::vector<std::string>& py, const std
         if (it != r.discs.end() && !it->second.empty())
             c.insert(c.end(), {std::string("--") + kGames[i].id, it->second});
     }
-    c.insert(c.end(), {"--install", root + "/play", "--json-progress", "--stop-on-stdin-eof"});
+    // Der Launcher liegt fertig im ZIP; ihn neu zu bauen bräuchte OpenGL-Entwicklerpakete.
+    c.insert(c.end(), {"--install", root + "/play", "--no-launcher", "--json-progress", "--stop-on-stdin-eof"});
     if (r.jobs > 0) c.insert(c.end(), {"--jobs", std::to_string(r.jobs)});
     if (r.build_type == "dev") c.insert(c.end(), {"--build-type", "dev"});
     if (!r.bios.empty()) c.insert(c.end(), {"--bios", r.bios});
@@ -131,6 +148,8 @@ RootCheck check_root(const std::string& root, bool windows, int games, bool tool
     RootCheck c;
     c.writable = writable;
     c.too_long = windows && utf8_length(root) > (size_t)kMaxRootLenWindows;
+    for (unsigned char ch : root)
+        if (ch >= 0x80) c.non_ascii = true;
     c.need_bytes = (unsigned long long)games * kGiB + (toolchain_missing ? 12 * kGiB / 10 : 0);
     c.free_bytes = free_bytes;
     c.low_space = free_bytes < c.need_bytes;

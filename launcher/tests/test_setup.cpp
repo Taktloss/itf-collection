@@ -26,6 +26,9 @@ static void events_tests() {
     check(e.kind == EventKind::Error && e.code == 3 &&
           e.message == u8"Prüfsumme stimmt nicht – Fehler", "events_utf8");
 
+    e = parse_event(R"({"event":"log","text":"[3/9] cc x.c"})");
+    check(e.kind == EventKind::Log && e.message == "[3/9] cc x.c", "events_log_text");
+
     e = parse_event("[3/9] cc x.c");
     check(e.kind == EventKind::Invalid && e.message == "[3/9] cc x.c", "events_invalid");
 
@@ -87,7 +90,7 @@ static void logic_tests() {
     // CommandLineTest.keeps_spaces_and_ampersand
     check(has(b, disc) && has(v, disc), "keeps_spaces_and_ampersand");
     check(b[0] == "/usr/bin/python3" && b[1] == "/p/tools/build_all.py" && has(b, "--install") &&
-          has(b, "/p/play") && has(b, "--json-progress") && has(b, "--stop-on-stdin-eof") &&
+          has(b, "/p/play") && has(b, "--no-launcher") && has(b, "--json-progress") && has(b, "--stop-on-stdin-eof") &&
           !has(b, "--jobs") && !has(b, "--skip-hash-check") && !has(b, "--build-type"), "build_cmd_default");
     check(v[1] == "/p/psxrecomp/psxrecomp_cli.py" && v[2] == "verify-disc" && has(v, "/p/games/itf1996/game.toml") &&
           has(v, "/p/games/itf1996") && has(v, "--json-progress") && !has(v, "--skip-hash-check"), "verify_cmd");
@@ -153,6 +156,10 @@ static void logic_tests() {
     check(!check_root("/" + std::string(200, 'a'), false, 1, false, 100 * kGiB, true).too_long, "root_linux_no_limit");
     check(!check_root(u8"C:/" + std::string(74, 'a') + u8"äöü", true, 1, false, 100 * kGiB, true).too_long,
           "root_umlaut_counts_once");
+    // psxrecomp (file(STRINGS)) bricht an Nicht-ASCII im Projektpfad, auch unter Linux.
+    check(check_root(u8"/home/a/ITF Prüfung", false, 1, false, 100 * kGiB, true).non_ascii &&
+          !check_root(u8"/home/a/ITF Prüfung", false, 1, false, 100 * kGiB, true).ok(), "root_non_ascii");
+    check(!check_root("/home/a/ITF Test & Co", false, 1, false, 100 * kGiB, true).non_ascii, "root_ascii_ok");
     RootCheck c = check_root("C:/itf", true, 2, true, 3 * kGiB, true);
     check(c.need_bytes == 2 * kGiB + 12 * kGiB / 10 && c.low_space && !c.ok(), "root_space");
     check(!check_root("/p", false, 2, false, 3 * kGiB, false).ok(), "root_not_writable");
