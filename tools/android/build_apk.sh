@@ -18,7 +18,9 @@
 #   ANDROID_BUILD_TOOLS Version (Standard: neueste installierte)
 #   ITF_ANDROID_KEYSTORE, ITF_ANDROID_KEY_ALIAS
 #                       eigener Schlüssel; apksigner fragt dann nach dem
-#                       Passwort. Ohne: Debug-Schlüssel ~/.android/debug.keystore.
+#                       Passwort, außer ITF_ANDROID_KS_PASS ist gesetzt (für
+#                       den Setup-Assistenten, tools/itf_android.py).
+#                       Ohne: Debug-Schlüssel ~/.android/debug.keystore.
 #   JAVA_HOME           JDK 17 oder neuer
 #   ITF_ANDROID_DEBUGGABLE=1
 #                       APK als debuggable markieren (Tests: adb run-as,
@@ -79,8 +81,12 @@ cp -r "$STAGE/jniLibs/." "$W/native/lib/"
 
 echo "== APK: signieren"
 if [ -n "${ITF_ANDROID_KEYSTORE:-}" ]; then
+    PASS_ARGS=()
+    if [ -n "${ITF_ANDROID_KS_PASS:-}" ]; then
+        PASS_ARGS=(--ks-pass env:ITF_ANDROID_KS_PASS --key-pass env:ITF_ANDROID_KS_PASS)
+    fi
     "$BT/apksigner" sign --ks "$ITF_ANDROID_KEYSTORE" \
-        --ks-key-alias "${ITF_ANDROID_KEY_ALIAS:?ITF_ANDROID_KEY_ALIAS fehlt}" \
+        --ks-key-alias "${ITF_ANDROID_KEY_ALIAS:?ITF_ANDROID_KEY_ALIAS fehlt}" "${PASS_ARGS[@]}" \
         --out "$W/signed.apk" "$W/aligned.apk"
 else
     # Öffentlich bekannter Standard des Android-Debug-Schlüssels.

@@ -11,6 +11,9 @@ Aufruf:
   tools/itf_android.py fetch android|sdl3
   tools/itf_android.py license                 Lizenztext (Zeile event=license mit text, sha1)
   tools/itf_android.py accept-license --sha1 H nimmt an, wenn H zum aktuellen Text passt
+  tools/itf_android.py build [--jobs N] [--skip-hash-check]
+                       APK der eingerichteten Spiele (play/games/<id>/disc.cfg),
+                       nur arm64-v8a, nach play/android/ITF-Collection.apk
 
 Ausgabe: JSON-Zeilen wie tools/itf_tools.py (missing, error, result).
 Exit-Codes: 0 ok, 1 es fehlt etwas bzw. Fehler, 2 Aufruffehler.
@@ -75,6 +78,12 @@ MARKERS = {
     "ndk": "build/cmake/android.toolchain.cmake",
 }
 LICENSE_ID = "android-sdk-license"
+GAMES = ("itf1996", "itf2000")
+KEY_ALIAS = "itf"
+KEY_PASS = "itfcollection"  # schützt nur die Datei; signieren kann, wer sie hat
+# Platz je Spiel für build-release-android-arm64 (gemessen 716 MB / 1,1 GB) und APK/Stage.
+ANDROID_BUILD_BYTES = {"itf1996": 750_000_000, "itf2000": 1_150_000_000}
+APK_EXTRA_BYTES = 300_000_000
 NAMES = {
     "jdk": f"Java (JDK {MIN_JDK} oder neuer)",
     "android-license": "Android-SDK-Lizenz (noch nicht angenommen)",
@@ -111,12 +120,17 @@ def license_accepted(sdk: Path) -> bool:
     return re.fullmatch(r"[0-9a-f]{40}", text.strip().splitlines()[0] if text.strip() else "") is not None
 
 
-def jdk_version(env: Mapping[str, str]) -> int | None:
-    exe = None
+def find_java_tool(name: str, env: Mapping[str, str]) -> str | None:
+    """JDK-Werkzeug aus JAVA_HOME/bin, sonst aus dem PATH."""
     if env.get("JAVA_HOME"):
-        cand = Path(env["JAVA_HOME"]) / "bin" / "javac"
-        exe = str(cand) if cand.is_file() else None
-    exe = exe or shutil.which("javac", path=env.get("PATH", ""))
+        cand = Path(env["JAVA_HOME"]) / "bin" / name
+        if cand.is_file():
+            return str(cand)
+    return shutil.which(name, path=env.get("PATH", ""))
+
+
+def jdk_version(env: Mapping[str, str]) -> int | None:
+    exe = find_java_tool("javac", env)
     if not exe:
         return None
     try:
@@ -387,6 +401,111 @@ def fetch_sdl3(root: Path, progress: Callable[[int, int], None], env: Mapping[st
     return dest
 
 
+# ---- Bauen ------------------------------------------------------------------
+
+def setup_games(root: Path) -> list[tuple[str, Path | None]]:
+    """Am PC eingerichtete Spiele mit ihrer Disc (None, wenn die Datei fehlt)."""
+    games: list[tuple[str, Path | None]] = []
+    for gid in GAMES:
+        try:
+            first = (root / "play" / "games" / gid / "disc.cfg").read_text(encoding="utf-8").splitlines()
+        except OSError:
+            continue
+        disc = Path(first[0].strip()) if first and first[0].strip() else None
+        games.append((gid, disc if disc is not None and disc.is_file() else None))
+    return games
+
+
+def ensure_keystore(root: Path, env: Mapping[str, str]) -> Path:
+    """play/android/itf.keystore; wird nur angelegt, wenn er fehlt."""
+    ks = root / "play" / "android" / "itf.keystore"
+    if ks.is_file():
+        return ks
+    keytool = find_java_tool("keytool", env)
+    if not keytool:
+        raise ToolError("keytool fehlt (JDK)")
+    new = ks.with_name(ks.name + ".new")
+    try:
+        ks.parent.mkdir(parents=True, exist_ok=True)
+        _remove(new)
+        r = subprocess.run([keytool, "-genkeypair", "-keystore", str(new), "-storetype", "PKCS12",
+                            "-alias", KEY_ALIAS, "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000",
+                            "-dname", "CN=ITF Collection", "-storepass", KEY_PASS, "-keypass", KEY_PASS,
+                            "-noprompt"], env=dict(env), stdin=subprocess.DEVNULL, capture_output=True,
+                           text=True, timeout=120)
+        if r.returncode != 0 or not new.is_file():
+            raise ToolError(f"Schlüssel nicht erzeugt: {(r.stderr or r.stdout).strip()[:200]}")
+        os.rename(new, ks)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise ToolError(f"Schlüssel nicht erzeugt: {e}") from e
+    finally:
+        _remove(new)
+    return ks
+
+
+def build_apk(root: Path, jobs: int, emit: Callable[[dict], None], env: Mapping[str, str] = os.environ,
+              skip_hash: bool = False) -> int:
+    """Baut die APK über build_all.py; ersetzt play/android/ITF-Collection.apk nur bei Erfolg."""
+    usable = []
+    for gid, disc in setup_games(root):
+        if disc is None:
+            emit({"event": "skip", "id": gid, "reason": "Disc fehlt"})
+        else:
+            usable.append((gid, disc))
+    if not usable:
+        raise ToolError("keine Disc gefunden: erst ein Spiel am PC einrichten")
+    need = sum(ANDROID_BUILD_BYTES[g] for g, _ in usable) + APK_EXTRA_BYTES
+    free = shutil.disk_usage(root).free
+    if free < need:
+        raise ToolError(f"Zu wenig Platz: {mb(need)} nötig, {mb(free)} frei")
+    sdk, _ = sdk_dir(root, env)
+    ks = ensure_keystore(root, env)
+    build_all = env.get("ITF_ANDROID_BUILD_ALL_OVERRIDE") or str(root / "tools" / "build_all.py")
+    cmd = [sys.executable, build_all, "--platform", "android", "--android-abi", "arm64-v8a",
+           "--json-progress", "--stop-on-stdin-eof"]
+    if jobs:
+        cmd += ["--jobs", str(jobs)]
+    if skip_hash:
+        cmd.append("--skip-hash-check")
+    for gid, disc in usable:
+        cmd += [f"--{gid}", str(disc)]
+    child_env = dict(env, ANDROID_HOME=str(sdk), ANDROID_NDK_HOME=str(sdk / ANDROID_PACKAGES["ndk"].target),
+                     ITF_ANDROID_KEYSTORE=str(ks), ITF_ANDROID_KEY_ALIAS=KEY_ALIAS, ITF_ANDROID_KS_PASS=KEY_PASS)
+    sdl = sdl3_dir(root, env)
+    if sdl is not None:
+        child_env["PSX_SDL3_SOURCE_DIR"] = str(sdl)
+    try:
+        proc = subprocess.Popen(cmd, cwd=str(root), env=child_env, stdout=subprocess.PIPE, text=True,
+                                encoding="utf-8", errors="replace")
+    except OSError as e:
+        raise ToolError(f"build_all.py nicht startbar: {e}") from e
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        line = line.rstrip("\n")
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            obj = None
+        if not isinstance(obj, dict):
+            emit({"event": "log", "line": line})
+        elif obj.get("event") != "result":
+            emit(obj)
+    code = proc.wait()
+    if code != 0:
+        return code
+    src = root / "android" / "build" / "ITF-Collection.apk"
+    dest = root / "play" / "android" / "ITF-Collection.apk"
+    new = dest.with_name(dest.name + ".new")
+    try:
+        shutil.copyfile(src, new)
+        os.replace(new, dest)
+    except OSError as e:
+        _remove(new)
+        raise ToolError(f"APK nicht kopierbar: {e}") from e
+    emit({"event": "apk", "path": str(dest)})
+    return 0
+
+
 def main(argv: list[str], root: Path = ROOT, env: Mapping[str, str] | None = None,
          os_release: Path | None = None) -> int:
     if any(a in ("-h", "--help") for a in argv):
@@ -413,6 +532,16 @@ def main(argv: list[str], root: Path = ROOT, env: Mapping[str, str] | None = Non
         elif argv[:2] == ["fetch", "sdl3"] and len(argv) == 2:
             fetch_sdl3(root, lambda d, t: emit({"event": "progress", "id": "sdl3-source", "done": d, "total": t}),
                        env=env)
+        elif argv and argv[0] == "build":
+            rest, jobs, skip_hash = argv[1:], 0, False
+            while rest:
+                if rest[0] == "--skip-hash-check":
+                    skip_hash, rest = True, rest[1:]
+                elif rest[0] == "--jobs" and len(rest) > 1 and rest[1].isdigit():
+                    jobs, rest = int(rest[1]), rest[2:]
+                else:
+                    raise UsageError(f"Fehler: unbekannte Option: {rest[0]}")
+            result["code"] = build_apk(root, jobs, emit, env=env, skip_hash=skip_hash)
         elif argv == ["license"]:
             text = license_text(env)
             emit({"event": "license", "id": LICENSE_ID, "text": text, "sha1": license_sha1(text)})

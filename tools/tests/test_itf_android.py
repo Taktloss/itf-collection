@@ -244,6 +244,134 @@ class AndroidFetchTest(unittest.TestCase):
 MARKERS_FOR = itf_android.MARKERS
 
 
+FAKE_BUILD_ALL = r"""
+import json, os, sys
+from pathlib import Path
+root = Path(sys.argv[0]).resolve().parent
+(root / "fake_call.json").write_text(json.dumps({"argv": sys.argv[1:], "env": {k: v for k, v in os.environ.items()
+    if k.startswith(("ANDROID", "PSX_", "ITF_ANDROID"))}}))
+print(json.dumps({"event": "phase", "game": "itf1996", "phase": "generate"}), flush=True)
+code = int(os.environ.get("FAKE_EXIT", "0"))
+if code == 0:
+    apk = Path(os.environ["FAKE_ROOT"]) / "android/build/ITF-Collection.apk"
+    apk.parent.mkdir(parents=True, exist_ok=True)
+    apk.write_text("neu")
+print(json.dumps({"event": "result", "code": code}), flush=True)
+sys.exit(code)
+"""
+
+
+class AndroidBuildTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        self.root = make_root(self.tmp)
+        self.discs = {}
+        for gid in ("itf1996", "itf2000"):
+            disc = self.tmp / f"discs/{gid} & Co.cue"
+            disc.parent.mkdir(parents=True, exist_ok=True)
+            disc.write_text("cue")
+            cfg = self.root / f"play/games/{gid}/disc.cfg"
+            cfg.parent.mkdir(parents=True)
+            cfg.write_text(f"{disc}\n")
+            self.discs[gid] = disc
+        fake = self.tmp / "fake/build_all.py"
+        fake.parent.mkdir()
+        fake.write_text(FAKE_BUILD_ALL)
+        self.call = self.tmp / "fake/fake_call.json"
+        sdk = make_sdk(self.tmp / "sys")
+        self.env = dict(os.environ, ANDROID_HOME=str(sdk), ITF_ANDROID_BUILD_ALL_OVERRIDE=str(fake),
+                        FAKE_ROOT=str(self.root), PSX_SDL3_SOURCE_DIR=str(self.tmp / "sdl"))
+        self.env.pop("FAKE_EXIT", None)
+        self.events = []
+        self.apk = self.root / "play/android/ITF-Collection.apk"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def build(self, **kw):
+        return itf_android.build_apk(self.root, 4, self.events.append, env=self.env, **kw)
+
+    def test_setup_games_reads_disc_cfg(self):
+        self.discs["itf2000"].unlink()
+        self.assertEqual(itf_android.setup_games(self.root),
+                         [("itf1996", self.discs["itf1996"]), ("itf2000", None)])
+
+    def test_build_passes_discs_abi_env(self):
+        self.assertEqual(self.build(), 0)
+        call = json.loads(self.call.read_text())
+        argv = call["argv"]
+        self.assertEqual(argv[argv.index("--platform") + 1], "android")
+        self.assertEqual(argv[argv.index("--android-abi") + 1], "arm64-v8a")
+        self.assertEqual(argv[argv.index("--itf1996") + 1], str(self.discs["itf1996"]))
+        self.assertEqual(argv[argv.index("--itf2000") + 1], str(self.discs["itf2000"]))
+        for flag in ("--json-progress", "--stop-on-stdin-eof", "--jobs"):
+            self.assertIn(flag, argv)
+        env = call["env"]
+        self.assertEqual(env["ANDROID_NDK_HOME"], str(self.tmp / "sys/ndk/28.2.13676358"))
+        self.assertEqual(env["ITF_ANDROID_KEY_ALIAS"], "itf")
+        self.assertEqual(env["ITF_ANDROID_KS_PASS"], "itfcollection")
+        self.assertEqual(env["ITF_ANDROID_KEYSTORE"], str(self.root / "play/android/itf.keystore"))
+        self.assertEqual(self.apk.read_text(), "neu")
+        self.assertIn({"event": "phase", "game": "itf1996", "phase": "generate"}, self.events)
+        self.assertNotIn("result", [e.get("event") for e in self.events])  # result schreibt erst itf_android
+
+    def test_build_skips_missing_disc(self):
+        self.discs["itf2000"].unlink()
+        self.assertEqual(self.build(), 0)
+        argv = json.loads(self.call.read_text())["argv"]
+        self.assertNotIn("--itf2000", argv)
+        self.assertIn({"event": "skip", "id": "itf2000", "reason": "Disc fehlt"}, self.events)
+
+    def test_build_no_disc_exit1(self):
+        for d in self.discs.values():
+            d.unlink()
+        with self.assertRaisesRegex(itf_android.ToolError, "keine Disc"):
+            self.build()
+        self.assertFalse(self.call.exists())
+
+    def test_build_failure_keeps_old_apk(self):
+        self.apk.parent.mkdir(parents=True)
+        self.apk.write_text("alt")
+        self.env["FAKE_EXIT"] = "1"
+        self.assertEqual(self.build(), 1)
+        self.assertEqual(self.apk.read_text(), "alt")
+        self.assertFalse(self.apk.with_name(self.apk.name + ".new").exists())
+
+    def test_build_wrong_disc_exit3(self):
+        self.apk.parent.mkdir(parents=True)
+        self.apk.write_text("alt")
+        self.env["FAKE_EXIT"] = "3"
+        self.assertEqual(self.build(), 3)
+        self.assertEqual(self.apk.read_text(), "alt")
+
+    def test_build_skip_hash_passthrough(self):
+        self.build(skip_hash=True)
+        self.assertIn("--skip-hash-check", json.loads(self.call.read_text())["argv"])
+
+    def test_build_space_check(self):
+        from unittest import mock
+        usage = shutil_usage(free=100_000_000)
+        with mock.patch.object(itf_android.shutil, "disk_usage", return_value=usage):
+            with self.assertRaisesRegex(itf_android.ToolError, "Zu wenig Platz"):
+                self.build()
+
+    @unittest.skipUnless(itf_android.find_java_tool("keytool", os.environ), "keytool fehlt")
+    def test_keystore_created_once(self):
+        ks = itf_android.ensure_keystore(self.root, os.environ)
+        first = ks.read_bytes()
+        self.assertEqual(itf_android.ensure_keystore(self.root, os.environ), ks)
+        self.assertEqual(ks.read_bytes(), first)
+
+
+def shutil_usage(free):
+    import collections
+    return collections.namedtuple("usage", "total used free")(free * 2, free, free)
+
+
+
+
+
 FAKE_XML = """<?xml version="1.0" encoding="UTF-8"?>
 <sdk:sdk-repository xmlns:sdk="http://schemas.android.com/sdk/android/repo/repository2/03">
 <license id="android-sdk-preview-license" type="text">Vorschau</license>
