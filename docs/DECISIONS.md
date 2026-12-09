@@ -149,8 +149,8 @@ Am 2026-12-06 vom Nutzer so gewählt (Phase 5).
 - **Grund:** 16:10-Bildschirme (u. a. das Testtablet) sollen ohne Ränder laufen. Die Automatik deckt beliebige Fenster ab, die festen Werte bleiben für reproduzierbare Darstellung.
 - **Verworfen:** nur 16:9/16:10 ohne Automatik; immer automatisch ohne Auswahl.
 
-### 2026-12-09 · Projektordner nur mit ASCII-Zeichen (eigene Entscheidung)
-- **Entscheidung:** Setup-Assistent und `--setup` lehnen einen Projektordner mit Umlauten oder anderen Nicht-ASCII-Zeichen ab und bitten um einen Ordner nur mit A-Z, 0-9 und Leerzeichen. Leerzeichen und `&` gehen.
+### 2026-12-09 · Projektordner nur mit ASCII-Zeichen
+- **Entscheidung (Nutzer, bestätigt nach der Abschlussprüfung):** Setup-Assistent und `--setup` lehnen einen Projektordner mit Umlauten oder anderen Nicht-ASCII-Zeichen ab und bitten um einen Ordner nur mit A-Z, 0-9 und Leerzeichen. Leerzeichen und `&` gehen.
 - **Grund:** psxrecomp liest die Liste der erzeugten Quellen in `runtime/check_generated_sources.cmake` mit `file(STRINGS)`, das an Nicht-ASCII-Zeichen trennt; der Build bricht dann mit „Recompiled game code is MISSING“ ab (NOTES Phase 9). psxrecomp bleibt unverändert (CLAUDE.md), der Entwurf hatte „Umlaute müssen gehen“ verlangt.
 - **Verworfen:** Build über einen ASCII-Link auf den Ordner (unter Windows Junction an fremdem Ort, Aufräumen, verwirrende Pfade im Log); Fix im Submodul ohne Rückfrage.
 - **Folge:** Behebt psxrecomp das (`file(STRINGS … ENCODING UTF-8)`), kann die Prüfung `RootCheck::non_ascii` fallen. Disc-Pfade sind davon nicht betroffen.
