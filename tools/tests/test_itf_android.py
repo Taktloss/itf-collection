@@ -364,6 +364,86 @@ class AndroidBuildTest(unittest.TestCase):
         self.assertEqual(ks.read_bytes(), first)
 
 
+FAKE_ADB = """#!/bin/sh
+echo "$@" >> "$(dirname "$0")/adb_calls.txt"
+case "$1" in
+devices) printf 'List of devices attached\\nAAA111\\tdevice\\n\\nBBB222\\tunauthorized\\nCCC333\\toffline\\n' ;;
+-s) [ -n "$FAKE_ADB_FAIL" ] && { echo "Performing Streamed Install"; echo "adb: failed to install x.apk: Failure [$FAKE_ADB_FAIL: Package org.itfcollection.app signatures do not match]"; exit 1; }
+    echo "Performing Streamed Install"; echo "Success" ;;
+esac
+"""
+
+
+class AndroidAdbTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        self.root = make_root(self.tmp)
+        sdk = make_sdk(self.tmp / "sys")
+        self.adb = sdk / "platform-tools/adb"
+        self.adb.write_text(FAKE_ADB)
+        self.adb.chmod(0o755)
+        self.env = dict(os.environ, ANDROID_HOME=str(sdk), HOME=str(self.tmp / "home"))
+        self.env.pop("FAKE_ADB_FAIL", None)
+        apk = self.root / "play/android/ITF-Collection.apk"
+        apk.parent.mkdir(parents=True)
+        apk.write_text("apk")
+        self.apk = apk
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def cli(self, *argv):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            code = itf_android.main(list(argv), root=self.root, env=self.env)
+        return code, [json.loads(line) for line in out.getvalue().splitlines()]
+
+    def test_parse_devices_states(self):
+        text = "* daemon started successfully\nList of devices attached\nAAA\tdevice\n\nBBB\tunauthorized\n"
+        self.assertEqual(itf_android.parse_devices(text), [("AAA", "device"), ("BBB", "unauthorized")])
+        self.assertEqual(itf_android.parse_devices("List of devices attached\n\n"), [])
+
+    def test_devices_cli_with_hints(self):
+        code, lines = self.cli("devices")
+        self.assertEqual(code, 0)
+        devs = [l for l in lines if l["event"] == "device"]
+        self.assertEqual([(d["serial"], d["state"]) for d in devs],
+                         [("AAA111", "device"), ("BBB222", "unauthorized"), ("CCC333", "offline")])
+        self.assertEqual(devs[1]["hint"], "Am Handy die USB-Debugging-Anfrage bestätigen.")
+        self.assertEqual(devs[2]["hint"], "Handy neu verbinden.")
+
+    def test_install_ok(self):
+        code, lines = self.cli("install", "--serial", "AAA111")
+        self.assertEqual(code, 0)
+        calls = (self.adb.parent / "adb_calls.txt").read_text().splitlines()
+        self.assertEqual(calls[-1], f"-s AAA111 install -r {self.apk}")
+
+    def test_install_incompatible_message(self):
+        self.env["FAKE_ADB_FAIL"] = "INSTALL_FAILED_UPDATE_INCOMPATIBLE"
+        code, lines = self.cli("install", "--serial", "AAA111")
+        self.assertEqual(code, 1)
+        self.assertIn("anderem Schlüssel", lines[0]["message"])
+        self.assertIn("Spielstände verloren", lines[0]["message"])
+
+    def test_install_other_failure(self):
+        self.assertEqual(itf_android.install_error("adb: failed to install a.apk: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]"),
+                         "Installation fehlgeschlagen: INSTALL_FAILED_INSUFFICIENT_STORAGE")
+
+    def test_adb_missing(self):
+        self.adb.unlink()
+        self.env["ANDROID_HOME"] = str(self.tmp / "nichts")
+        code, lines = self.cli("devices")
+        self.assertEqual(code, 1)
+        self.assertIn("adb fehlt", lines[0]["message"])
+
+    def test_install_without_apk(self):
+        self.apk.unlink()
+        code, lines = self.cli("install", "--serial", "AAA111")
+        self.assertEqual(code, 1)
+        self.assertIn("APK fehlt", lines[0]["message"])
+
+
 def shutil_usage(free):
     import collections
     return collections.namedtuple("usage", "total used free")(free * 2, free, free)

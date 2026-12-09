@@ -14,6 +14,8 @@ Aufruf:
   tools/itf_android.py build [--jobs N] [--skip-hash-check]
                        APK der eingerichteten Spiele (play/games/<id>/disc.cfg),
                        nur arm64-v8a, nach play/android/ITF-Collection.apk
+  tools/itf_android.py devices                 Geräte (event=device mit serial, state, hint)
+  tools/itf_android.py install --serial S      adb install -r der APK
 
 Ausgabe: JSON-Zeilen wie tools/itf_tools.py (missing, error, result).
 Exit-Codes: 0 ok, 1 es fehlt etwas bzw. Fehler, 2 Aufruffehler.
@@ -506,6 +508,76 @@ def build_apk(root: Path, jobs: int, emit: Callable[[dict], None], env: Mapping[
     return 0
 
 
+# ---- USB (adb) ----------------------------------------------------------------
+
+NO_DEVICE = "Kein Handy gefunden. USB-Debugging einschalten und per Kabel verbinden."
+STATE_HINTS = {
+    "device": "",
+    "unauthorized": "Am Handy die USB-Debugging-Anfrage bestätigen.",
+    "offline": "Handy neu verbinden.",
+}
+
+
+def adb_path(root: Path, env: Mapping[str, str]) -> str:
+    adb = sdk_dir(root, env)[0] / "platform-tools" / "adb"
+    if not adb.is_file():
+        raise ToolError("adb fehlt (Android-Werkzeuge)")
+    return str(adb)
+
+
+def parse_devices(text: str) -> list[tuple[str, str]]:
+    devices, listing = [], False
+    for line in text.splitlines():
+        if line.startswith("List of devices attached"):
+            listing = True
+            continue
+        cols = line.split()
+        if listing and len(cols) >= 2:
+            devices.append((cols[0], cols[1]))
+    return devices
+
+
+def install_error(text: str) -> str:
+    m = re.search(r"Failure \[([A-Z_]+)", text)
+    code = m.group(1) if m else ""
+    if code == "INSTALL_FAILED_UPDATE_INCOMPATIBLE":
+        return ("Auf dem Handy ist eine ITF-App mit anderem Schlüssel. Erst dort deinstallieren (dabei gehen "
+                "ihre Spielstände verloren), dann erneut versuchen.")
+    if code:
+        return f"Installation fehlgeschlagen: {code}"
+    last = [l for l in text.splitlines() if l.strip()]
+    return "Installation fehlgeschlagen" + (f": {last[-1].strip()[:200]}" if last else "")
+
+
+def _adb(args: list[str], root: Path, env: Mapping[str, str], timeout: int) -> subprocess.CompletedProcess:
+    try:
+        return subprocess.run([adb_path(root, env), *args], env=dict(env), stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+    except subprocess.TimeoutExpired as e:
+        raise ToolError("adb antwortet nicht (Handy neu verbinden)") from e
+    except OSError as e:
+        raise ToolError(f"adb nicht startbar: {e}") from e
+
+
+def list_devices(root: Path, env: Mapping[str, str], emit: Callable[[dict], None]) -> None:
+    r = _adb(["devices"], root, env, 30)
+    devices = parse_devices(r.stdout)
+    if not devices:
+        emit({"event": "hint", "text": NO_DEVICE})
+    for serial, state in devices:
+        emit({"event": "device", "serial": serial, "state": state,
+              "hint": STATE_HINTS.get(state, f"Zustand {state}: Handy neu verbinden.")})
+
+
+def install(root: Path, serial: str, env: Mapping[str, str]) -> None:
+    apk = root / "play" / "android" / "ITF-Collection.apk"
+    if not apk.is_file():
+        raise ToolError("APK fehlt (erst bauen)")
+    r = _adb(["-s", serial, "install", "-r", str(apk)], root, env, 600)
+    if r.returncode != 0 or "Success" not in r.stdout:
+        raise ToolError(install_error(r.stdout + "\n" + r.stderr))
+
+
 def main(argv: list[str], root: Path = ROOT, env: Mapping[str, str] | None = None,
          os_release: Path | None = None) -> int:
     if any(a in ("-h", "--help") for a in argv):
@@ -542,6 +614,10 @@ def main(argv: list[str], root: Path = ROOT, env: Mapping[str, str] | None = Non
                 else:
                     raise UsageError(f"Fehler: unbekannte Option: {rest[0]}")
             result["code"] = build_apk(root, jobs, emit, env=env, skip_hash=skip_hash)
+        elif argv == ["devices"]:
+            list_devices(root, env, emit)
+        elif argv[:2] == ["install", "--serial"] and len(argv) == 3:
+            install(root, argv[2], env)
         elif argv == ["license"]:
             text = license_text(env)
             emit({"event": "license", "id": LICENSE_ID, "text": text, "sha1": license_sha1(text)})
