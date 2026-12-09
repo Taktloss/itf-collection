@@ -3,6 +3,9 @@
 #include "setup_logic.h"
 #include "setup_files.h"
 #include "setup_process.h"
+#include "setup_python.h"
+#include "sha256.h"
+#include "zip_test_util.h"
 #include <cstdlib>
 #include <sstream>
 
@@ -271,8 +274,72 @@ static void process_tests() {
 #endif
 }
 
+static void python_tests() {
+    namespace fs = std::filesystem;
+    check(sha256_hex((const unsigned char*)"", 0) ==
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "sha_empty");
+    check(sha256_hex((const unsigned char*)"abc", 3) ==
+              "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "sha_abc");
+    const std::string million(1000000, 'a');
+    check(sha256_hex((const unsigned char*)million.data(), million.size()) ==
+              "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0", "sha_million");
+
+    const fs::path base = fs::temp_directory_path() / "itf_python_test";
+    fs::remove_all(base);
+    fs::create_directories(base);
+    const std::string good = (base / "py.zip").string();
+    ziptest::write_stored_zip(good, {{"python.exe", "EXE"}, {"python313.zip", "LIB"},
+                                     {"python313._pth", "python313.zip\n.\n"}, {"Lib/x.py", "X"}});
+    const std::string good_sha = sha256_file(good);
+    check(good_sha.size() == 64, "sha_file");
+    std::string err;
+    const fs::path dest = base / "python";
+
+    // python_installs
+    check(install_python_zip(good, good_sha, dest.string(), err), "python_installs");
+    check(fs::exists(dest / "python.exe") && fs::exists(dest / "python313.zip") &&
+              fs::exists(dest / "Lib" / "x.py") && !fs::exists(dest / "python313._pth"),
+          "python_installs_files");
+
+    // python_bad_hash_writes_nothing
+    const fs::path dest2 = base / "python2";
+    err.clear();
+    check(!install_python_zip(good, std::string(64, '0'), dest2.string(), err) &&
+              err.find("Prüfsumme") != std::string::npos && !fs::exists(dest2),
+          "python_bad_hash_writes_nothing");
+
+    // python_rejects_traversal
+    const std::string evil = (base / "evil.zip").string();
+    ziptest::write_stored_zip(evil, {{"python.exe", "EXE"}, {"../evil.txt", "E"}});
+    const fs::path dest3 = base / "sub" / "python3";
+    fs::create_directories(base / "sub");
+    check(!install_python_zip(evil, sha256_file(evil), dest3.string(), err) && !fs::exists(dest3) &&
+              !fs::exists(base / "sub" / "evil.txt") && !fs::exists(base / "evil.txt"),
+          "python_rejects_traversal");
+
+    // python_install_replaces_existing
+    const fs::path dest4 = base / "python4";
+    fs::create_directories(dest4);
+    std::ofstream(dest4 / "alt.txt") << "alt";
+    check(install_python_zip(good, good_sha, dest4.string(), err) && !fs::exists(dest4 / "alt.txt") &&
+              fs::exists(dest4 / "python.exe"),
+          "python_install_replaces_existing");
+
+    // python_failed_install_keeps_old
+    check(!install_python_zip(good, std::string(64, '0'), dest4.string(), err) &&
+              fs::exists(dest4 / "python.exe"),
+          "python_failed_install_keeps_old");
+
+    check(std::string(kPython.version) == "3.13.11" && kPython.size == 10927990ULL &&
+              std::string(kPython.sha256) ==
+                  "1ec066fb61ba5e8c73e29e048cd07c26850f74585e3a116005135b31b8004890",
+          "python_package_pinned");
+    fs::remove_all(base);
+}
+
 int main() {
     events_tests();
+    python_tests();
     process_tests();
     logic_tests();
     files_tests();

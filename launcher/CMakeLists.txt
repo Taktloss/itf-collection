@@ -27,6 +27,8 @@ add_executable(itf-collection
     src/setup_process.cpp
     src/setup_headless.cpp
     src/setup_wizard.cpp
+    src/setup_python.cpp
+    src/sha256.cpp
     ${JSON11_DIR}/json11.cpp
     src/shared_settings.cpp
     src/graphics_presets.cpp
@@ -74,9 +76,10 @@ target_link_libraries(launcher_texture_import_test PRIVATE ZLIB::ZLIB)
 
 # Setup-Assistent: Logik ohne Oberfläche (Ereignisse, Befehle, Dateien).
 add_executable(launcher_setup_test tests/test_setup.cpp src/setup_events.cpp src/setup_logic.cpp src/setup_files.cpp
-               src/setup_process.cpp ${JSON11_DIR}/json11.cpp)
+               src/setup_process.cpp src/setup_python.cpp src/sha256.cpp src/zip_reader.cpp
+               ${JSON11_DIR}/json11.cpp)
 target_include_directories(launcher_setup_test PRIVATE src ${JSON11_DIR})
-target_link_libraries(launcher_setup_test PRIVATE SDL3::SDL3)
+target_link_libraries(launcher_setup_test PRIVATE SDL3::SDL3 ZLIB::ZLIB)
 if(WIN32)
     # Verknüpfung auf dem Desktop (IShellLinkW).
     target_link_libraries(launcher_setup_test PRIVATE ole32 uuid shell32)
