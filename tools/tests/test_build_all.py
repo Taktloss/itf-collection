@@ -12,6 +12,7 @@ import tempfile  # noqa: E402
 
 from build_all import (  # noqa: E402
     UsageError, build_dir_name, cmake_game_args, ensure_framework_link, generate_cmd, install_dest,
+    check_toolchain, default_toolchain_dir, toolchain_env, TOOLCHAIN_TAG,
     ipo_enabled, main, parse_args, planned_games)
 
 
@@ -160,6 +161,47 @@ class FlowTest(unittest.TestCase):
         (tmp / "games/x/psxrecomp").mkdir(parents=True)
         with self.assertRaises(UsageError):
             ensure_framework_link(tmp / "games/x", tmp)
+
+
+class ToolchainTest(unittest.TestCase):
+    def test_tag(self):
+        self.assertEqual(TOOLCHAIN_TAG, "v1.0.14")
+
+    def test_toolchain_env(self):
+        tc = Path(tempfile.mkdtemp())
+        (tc / "deps/lib/cmake/SDL3").mkdir(parents=True)
+        (tc / "deps/include").mkdir(parents=True)
+        (tc / "deps/include/zlib.h").write_text("")
+        e = toolchain_env(tc, {"PATH": "C:/Windows", "PYTHONHOME": "x", "PYTHONPATH": "y"})
+        self.assertEqual(e["PATH"], str(tc / "bin") + os.pathsep + "C:/Windows")
+        self.assertEqual(e["CC"], str(tc / "bin/clang.exe"))
+        self.assertEqual(e["CXX"], str(tc / "bin/clang++.exe"))
+        self.assertEqual(e["AR"], str(tc / "bin/llvm-ar.exe"))
+        self.assertEqual(e["RANLIB"], str(tc / "bin/llvm-ranlib.exe"))
+        self.assertEqual(e["RETCOMM_TOOLCHAIN_DIR"], str(tc))
+        self.assertEqual(e["ZLIB_ROOT"], str(tc / "deps"))
+        self.assertEqual(e["SDL3_DIR"], str(tc / "deps/lib/cmake/SDL3"))
+        self.assertNotIn("PYTHONHOME", e)
+        self.assertNotIn("PYTHONPATH", e)
+        self.assertEqual(e["PYTHONNOUSERSITE"], "1")
+
+    def test_toolchain_env_without_deps(self):
+        e = toolchain_env(Path("/tc"), {"PATH": ""})
+        self.assertNotIn("SDL3_DIR", e)
+        self.assertNotIn("ZLIB_ROOT", e)
+
+    def test_default_toolchain_dir(self):
+        self.assertEqual(default_toolchain_dir({"LOCALAPPDATA": "C:/U/AppData/Local"}),
+                         Path("C:/U/AppData/Local/retcomm/toolchains/cmake-clang-v1/v1.0.14"))
+
+    def test_check_toolchain_lists_missing(self):
+        tc = Path(tempfile.mkdtemp())
+        self.assertEqual(len(check_toolchain(tc)), 4)
+        (tc / "bin").mkdir()
+        for f in ("clang.exe", "cmake.exe", "ninja.exe"):
+            (tc / "bin" / f).write_text("")
+        (tc / "deps/lib/cmake/SDL3").mkdir(parents=True)
+        self.assertEqual(check_toolchain(tc), [])
 
 
 if __name__ == "__main__":

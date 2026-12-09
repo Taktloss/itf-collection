@@ -29,6 +29,13 @@ class Progress:
     def __init__(self, json_mode: bool, out: TextIO | None = None):
         self.json_mode = json_mode
         self.out = out or sys.stdout
+        # Windows: umgeleitete Ausgabe ist cp1252. Nicht darstellbare Zeichen
+        # werden ersetzt statt abzubrechen; JSON-Zeilen sind immer UTF-8.
+        if hasattr(self.out, "reconfigure"):
+            if json_mode:
+                self.out.reconfigure(encoding="utf-8", errors="replace")
+            else:
+                self.out.reconfigure(errors="replace")
         self.done = 0
         self.errors: list[str] = []
 

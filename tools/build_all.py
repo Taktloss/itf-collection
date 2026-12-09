@@ -68,6 +68,10 @@ from itf_install import install_game  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 GAMES = ("itf1996", "itf2000")
 HOST_IS_WINDOWS = os.name == "nt"
+# Werkzeugpaket von psxrecomp für Windows nativ (docs/superpowers/specs/
+# 2026-12-09-setup-assistent-design.md). Ein Wechsel ist eine Projektänderung
+# mit neuem Test.
+TOOLCHAIN_TAG = "v1.0.14"
 
 
 class UsageError(Exception):
@@ -200,6 +204,38 @@ def cmake_game_args(opts: Options, root: Path, game: str, host_is_windows: bool)
     return args
 
 
+# ---- Werkzeugpaket (Windows nativ) -------------------------------------------
+
+def default_toolchain_dir(env) -> Path:
+    base = env.get("LOCALAPPDATA") or str(Path.home() / "AppData/Local")
+    return Path(base) / "retcomm" / "toolchains" / "cmake-clang-v1" / TOOLCHAIN_TAG
+
+
+def toolchain_env(pack: Path, base) -> dict[str, str]:
+    """Umgebung wie env.bat des Pakets."""
+    env = {k: v for k, v in base.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
+    old = env.get("PATH", "")
+    env["PATH"] = str(pack / "bin") + (os.pathsep + old if old else "")
+    env["CC"] = str(pack / "bin/clang.exe")
+    env["CXX"] = str(pack / "bin/clang++.exe")
+    env["AR"] = str(pack / "bin/llvm-ar.exe")
+    env["RANLIB"] = str(pack / "bin/llvm-ranlib.exe")
+    env["RETCOMM_TOOLCHAIN_DIR"] = str(pack)
+    env["PYTHONNOUSERSITE"] = "1"
+    # Abhängigkeiten liegen unter deps/ – nie ZLIB_ROOT/CMAKE_PREFIX_PATH auf
+    # das Paket selbst (dessen include/math.h verdirbt libc++, laut env.bat).
+    if (pack / "deps/include/zlib.h").is_file():
+        env["ZLIB_ROOT"] = str(pack / "deps")
+    if (pack / "deps/lib/cmake/SDL3").is_dir():
+        env["SDL3_DIR"] = str(pack / "deps/lib/cmake/SDL3")
+    return env
+
+
+def check_toolchain(pack: Path) -> list[str]:
+    need = ["bin/clang.exe", "bin/cmake.exe", "bin/ninja.exe", "deps/lib/cmake/SDL3"]
+    return [n for n in need if not (pack / n).exists()]
+
+
 # ---- Ablauf -----------------------------------------------------------------
 
 class BuildError(Exception):
@@ -296,6 +332,13 @@ class Builder:
     # -- Vorbereitung
     def prepare(self) -> None:
         o, root = self.opts, self.root
+        if o.platform == "windows" and HOST_IS_WINDOWS:
+            pack = Path(o.toolchain) if o.toolchain else default_toolchain_dir(os.environ)
+            missing = check_toolchain(pack)
+            if missing:
+                raise UsageError(f"Fehler: Werkzeugpaket cmake-clang-v1 {TOOLCHAIN_TAG} unvollständig "
+                                 f"unter {pack} (fehlt: {', '.join(missing)})")
+            self.env = toolchain_env(pack, os.environ)
         if o.platform == "windows" and not HOST_IS_WINDOWS and shutil.which("x86_64-w64-mingw32-gcc") is None:
             raise UsageError("Fehler: x86_64-w64-mingw32-gcc fehlt (Paket mingw64-gcc-c++)")
         if o.platform == "android":
@@ -322,13 +365,18 @@ class Builder:
             raise UsageError("Fehler: recomp-ui fehlt – git submodule update --init --recursive")
 
     # -- Schritte
+    def tool(self, name: str) -> str:
+        path = (self.env or os.environ).get("PATH")
+        return shutil.which(name, path=path) or name
+
     def cmake_build(self, game: str, src: Path, build: Path, args: list[str], target: str | None) -> None:
         def on_line(line: str) -> None:
             self.p.build_line(game, line)
         self.p.phase(game, "configure")
-        check(run(["cmake", "-S", str(src), "-B", str(build)] + args, self.env, on_line), "cmake")
+        check(run([self.tool("cmake"), "-S", str(src), "-B", str(build)] + args, self.env, on_line),
+              "cmake")
         self.p.phase(game, "build")
-        cmd = ["cmake", "--build", str(build)]
+        cmd = [self.tool("cmake"), "--build", str(build)]
         if target:
             cmd += ["--target", target]
         if self.opts.jobs:
@@ -351,7 +399,9 @@ class Builder:
             cmd = generate_cmd(o, root, game, sys.executable)
             if o.json_progress:
                 cmd.append("--json-progress")
-            check(run(cmd, self.env, lambda line: self.p.cli_line(game, line)), "Codegen")
+            # Die CLI schreibt UTF-8 (unter Windows sonst cp1252).
+            env = dict(self.env or os.environ, PYTHONUTF8="1")
+            check(run(cmd, env, lambda line: self.p.cli_line(game, line)), "Codegen")
         base = cmake_game_args(o, root, game, HOST_IS_WINDOWS)
         if o.platform == "android":
             for abi in o.android_abis:
@@ -460,6 +510,8 @@ def main(argv: list[str], root: Path = ROOT) -> int:
         print(__doc__)
         return 0
     json_mode = "--json-progress" in argv
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(errors="replace")
     progress = Progress(json_mode)
     builder = None
     try:

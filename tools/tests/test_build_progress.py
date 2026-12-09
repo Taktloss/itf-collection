@@ -65,6 +65,21 @@ class ProgressTest(unittest.TestCase):
         logs = [e["text"] for e in events(out)]
         self.assertEqual(logs, ["Running psxrecomp-game", "kein json"])
 
+    def test_cp1252_stream_does_not_crash(self):
+        # Windows: stdout umgeleitet -> cp1252; Zeichen außerhalb davon dürfen nicht abbrechen.
+        raw = io.BytesIO()
+        out = io.TextIOWrapper(raw, encoding="cp1252")
+        Progress(False, out).line("x \ufffd ä")
+        out.flush()
+        self.assertEqual(raw.getvalue(), "x ? ä\n".encode("cp1252"))
+
+    def test_json_mode_writes_utf8(self):
+        raw = io.BytesIO()
+        out = io.TextIOWrapper(raw, encoding="cp1252")
+        Progress(True, out).line("Übung \u2192")
+        out.flush()
+        self.assertEqual(json.loads(raw.getvalue().decode("utf-8"))["text"], "Übung \u2192")
+
     def test_text_mode_unchanged(self):
         out = io.StringIO()
         p = Progress(False, out)
