@@ -16,6 +16,8 @@
 
 #include <cstdio>
 #include <string>
+#include <chrono>
+#include <thread>
 
 static int failures = 0;
 static void check(bool ok, const char* what) {
@@ -352,6 +354,51 @@ static void set_env(const char* name, const std::string& value) {
 #endif
 }
 
+// Wartet bis cond() oder 5 s; true wenn erfüllt.
+template <class F> static bool wait_for(F cond) {
+    for (int i = 0; i < 500; ++i) {
+        if (cond()) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return false;
+}
+
+static void python_fetch_tests() {
+    // Download, der erst auf Abbruch endet (wie ein langsames Netz).
+    auto slow = [](const std::string&, const DownloadProgress& progress, std::string& error) {
+        for (unsigned long long d = 1;; ++d) {
+            if (!progress(d, 1000000)) {
+                error = "abgebrochen";
+                return false;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+    };
+    {
+        BackgroundFetch f(slow);
+        f.start("/x");
+        check(wait_for([&] { return f.done() > 0; }), "fetch_reports_progress");
+        check(f.running() && !f.poll(), "fetch_running_until_cancel");
+        f.cancel();
+        check(wait_for([&] { return f.poll(); }), "fetch_cancel_finishes");
+        check(!f.running() && !f.ok() && f.cancelled() && f.error() == "abgebrochen", "fetch_cancel_state");
+    }
+    {
+        BackgroundFetch f([](const std::string& root, const DownloadProgress& progress, std::string&) {
+            progress(10, 10);
+            return root == "/r";
+        });
+        f.start("/r");
+        check(wait_for([&] { return f.poll(); }), "fetch_success_finishes");
+        check(f.ok() && !f.cancelled() && f.error().empty(), "fetch_success_state");
+    }
+    {
+        BackgroundFetch f(slow);
+        f.start("/x");
+    }  // Destruktor bricht ab und wartet, statt zu hängen
+    check(true, "fetch_destructor_cancels");
+}
+
 static void download_tests() {
     namespace fs = std::filesystem;
     const fs::path base = fs::temp_directory_path() / "itf_download_test";
@@ -422,6 +469,7 @@ int main() {
     events_tests();
     python_tests();
     download_tests();
+    python_fetch_tests();
     process_tests();
     logic_tests();
     files_tests();

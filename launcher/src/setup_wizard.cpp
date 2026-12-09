@@ -492,33 +492,17 @@ void page_python(Wizard& w) {
     ImGui::TextColored(kRed, "Fehlt: Python %s (Embeddable)", kPython.version);
     ImGui::TextWrapped("Quelle: www.python.org · %s · Prüfsumme SHA-256 %s", size_text((long long)kPython.size).c_str(),
                        kPython.sha256);
-    if (w.py_thread.joinable()) {
-        const unsigned long long d = w.py_done, t = w.py_total;
+    if (w.py.running()) {
+        const unsigned long long d = w.py.done(), t = w.py.total();
         ImGui::ProgressBar(t ? (float)d / (float)t : 0.0f, ImVec2(-1, 0), "Herunterladen...");
+        if (ImGui::Button("Abbrechen")) w.py.cancel();
     } else {
         const std::string label = "Herunterladen (" + size_text((long long)kPython.size) + ")";
-        if (ImGui::Button(label.c_str())) {
-            w.py_error.clear();
-            w.py_ok = false;
-            w.py_done = w.py_total = 0;
-            w.py_cancel = false;
-            w.py_finished = false;
-            Wizard* wp = &w;
-            w.py_thread = std::thread([wp] {
-                std::string error;
-                const bool ok = fetch_python(wp->ctx.root,
-                                             [wp](unsigned long long d, unsigned long long t) {
-                                                 wp->py_done = d;
-                                                 wp->py_total = t;
-                                                 return !wp->py_cancel;
-                                             },
-                                             error);
-                wp->py_ok = ok;
-                wp->py_error = error;
-                wp->py_finished = true;
-            });
-        }
-        if (!w.py_error.empty()) ImGui::TextColored(kRed, "%s", w.py_error.c_str());
+        if (ImGui::Button(label.c_str())) w.py.start(w.ctx.root);
+        if (w.py.cancelled())
+            ImGui::TextDisabled("Abgebrochen.");
+        else if (!w.py.error().empty())
+            ImGui::TextColored(kRed, "%s", w.py.error().c_str());
     }
     ImGui::EndChild();
     ImGui::Spacing();
@@ -526,9 +510,7 @@ void page_python(Wizard& w) {
 }
 
 void update_python(Wizard& w) {
-    if (!w.py_thread.joinable() || !w.py_finished) return;
-    w.py_thread.join();
-    if (!w.py_ok) return;  // Fehlermeldung steht in py_error
+    if (!w.py.poll() || !w.py.ok()) return;  // Fehlermeldung steht in w.py.error()
     w.python = find_python(w.ctx.root);
     start_tools_check(w);
 }
@@ -758,16 +740,14 @@ void wizard_goto(Wizard& w, WizardStep step) {
 bool wizard_busy(const Wizard& w) {
     for (const auto& d : w.discs)
         if (d.proc) return true;
-    return w.tools_proc || w.fetch_proc || w.build_proc || w.py_thread.joinable();
+    return w.tools_proc || w.fetch_proc || w.build_proc || w.py.running();
 }
 
 void wizard_shutdown(Wizard& w) {
     for (auto& d : w.discs) d.proc.reset();  // Destruktor beendet hart (kurze Prüfläufe)
     w.tools_proc.reset();
-    if (w.py_thread.joinable()) {
-        w.py_cancel = true;  // fetch_python räumt .part und .tools/download auf
-        w.py_thread.join();
-    }
+    w.py.cancel();  // fetch_python räumt .part und .tools/download auf
+    while (w.py.running() && !w.py.poll()) SDL_Delay(10);
     if (w.fetch_proc) {
         w.fetch_proc->stop();
         w.fetch_proc->wait();

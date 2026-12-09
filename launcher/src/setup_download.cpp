@@ -252,3 +252,42 @@ bool fetch_python(const std::string& root, const DownloadProgress& progress, std
     fs::remove_all(dir, ec);
     return ok;
 }
+
+BackgroundFetch::BackgroundFetch(Fetch fetch) : fetch_(std::move(fetch)) {}
+
+BackgroundFetch::~BackgroundFetch() {
+    if (thread_.joinable()) {
+        cancel_ = true;  // fetch_python räumt .part und .tools/download auf
+        thread_.join();
+    }
+}
+
+void BackgroundFetch::start(const std::string& root) {
+    if (thread_.joinable()) return;
+    ok_ = cancelled_ = false;
+    error_.clear();
+    done_ = total_ = 0;
+    cancel_ = finished_ = false;
+    thread_ = std::thread([this, root] {
+        std::string error;
+        const bool ok = fetch_(root,
+                               [this](unsigned long long d, unsigned long long t) {
+                                   done_ = d;
+                                   total_ = t;
+                                   return !cancel_;
+                               },
+                               error);
+        ok_ = ok;
+        cancelled_ = !ok && cancel_;
+        error_ = error;
+        finished_ = true;
+    });
+}
+
+void BackgroundFetch::cancel() { cancel_ = true; }
+
+bool BackgroundFetch::poll() {
+    if (!thread_.joinable() || !finished_) return false;
+    thread_.join();
+    return true;
+}
