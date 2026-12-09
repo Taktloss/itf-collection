@@ -1,6 +1,7 @@
 """Tests für tools/itf_android.py (Android-Werkzeuge für das Setup)."""
 import contextlib
 import io
+import json
 import os
 import sys
 import tempfile
@@ -241,6 +242,68 @@ class AndroidFetchTest(unittest.TestCase):
 
 
 MARKERS_FOR = itf_android.MARKERS
+
+
+FAKE_XML = """<?xml version="1.0" encoding="UTF-8"?>
+<sdk:sdk-repository xmlns:sdk="http://schemas.android.com/sdk/android/repo/repository2/03">
+<license id="android-sdk-preview-license" type="text">Vorschau</license>
+<license id="android-sdk-license" type="text">Terms and Conditions
+Abschnitt 1. Bla.</license>
+</sdk:sdk-repository>
+"""
+
+
+class AndroidLicenseTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        self.root = make_root(self.tmp)
+        xml = self.tmp / "repository2-3.xml"
+        xml.write_text(FAKE_XML, encoding="utf-8")
+        self.env = {"ITF_ANDROID_REPO_XML_OVERRIDE": xml.as_uri(), "HOME": str(self.tmp / "home"),
+                    "ITF_ANDROID_URL_BASE_OVERRIDE": (self.tmp / "leer").as_uri() + "/"}
+        self.sdk = self.root / ".tools/android"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def cli(self, *argv):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            code = itf_android.main(list(argv), root=self.root, env=self.env)
+        return code, [json.loads(line) for line in out.getvalue().splitlines()]
+
+    def test_license_text_from_xml(self):
+        text = itf_android.license_text(self.env)
+        self.assertTrue(text.startswith("Terms and Conditions"))
+        self.assertIn("Abschnitt 1.", text)
+        code, lines = self.cli("license")
+        self.assertEqual(code, 0)
+        self.assertEqual(lines[0]["event"], "license")
+        self.assertEqual(lines[0]["sha1"], itf_android.license_sha1(text))
+
+    def test_accept_writes_vermerk(self):
+        text = itf_android.license_text(self.env)
+        code, _ = self.cli("accept-license", "--sha1", itf_android.license_sha1(text))
+        self.assertEqual(code, 0)
+        vermerk = (self.sdk / "licenses/android-sdk-license").read_text().strip()
+        self.assertEqual(vermerk, itf_android.license_sha1(text))
+        self.assertTrue(itf_android.license_accepted(self.sdk))
+
+    def test_accept_rejects_other_hash(self):
+        code, lines = self.cli("accept-license", "--sha1", SHA1)
+        self.assertEqual(code, 1)
+        self.assertIn("Lizenztext hat sich geändert", lines[0]["message"])
+        self.assertFalse((self.sdk / "licenses").exists())
+
+    def test_fetch_android_requires_license(self):
+        code, lines = self.cli("fetch", "android")
+        self.assertEqual(code, 1)
+        self.assertIn("Lizenz", lines[0]["message"])
+        self.assertFalse(self.sdk.exists())
+
+
+
 
 
 if __name__ == "__main__":

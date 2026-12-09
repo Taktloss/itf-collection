@@ -9,6 +9,8 @@ sdkmanager), mit fester URL, Größe und Prüfsumme.
 Aufruf:
   tools/itf_android.py check
   tools/itf_android.py fetch android|sdl3
+  tools/itf_android.py license                 Lizenztext (Zeile event=license mit text, sha1)
+  tools/itf_android.py accept-license --sha1 H nimmt an, wenn H zum aktuellen Text passt
 
 Ausgabe: JSON-Zeilen wie tools/itf_tools.py (missing, error, result).
 Exit-Codes: 0 ok, 1 es fehlt etwas bzw. Fehler, 2 Aufruffehler.
@@ -28,6 +30,7 @@ import sys
 import tarfile
 import time
 import urllib.request
+import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -167,6 +170,41 @@ def check(root: Path, env: Mapping[str, str], *, os_release: Path | None = None)
                                blocking=True, hint=f"Wird nach {sdl} entpackt" if sdl else "Manifest fehlt",
                                download=source[1] if source else None))
     return missing
+
+
+# ---- Lizenz -----------------------------------------------------------------
+
+REPO_XML = URL_BASE + "repository2-3.xml"
+
+
+def license_text(env: Mapping[str, str]) -> str:
+    """Text von android-sdk-license aus Googles Paketliste."""
+    url = env.get("ITF_ANDROID_REPO_XML_OVERRIDE") or REPO_XML
+    try:
+        with urllib.request.urlopen(url, timeout=TIMEOUT) as response:
+            data = response.read()
+        root = ET.fromstring(data)
+    except (OSError, ValueError, http.client.HTTPException, ET.ParseError) as e:
+        reason = getattr(e, "reason", None) or e
+        raise ToolError(f"Lizenztext nicht ladbar: {reason}") from e
+    for el in root.iter("license"):
+        if el.get("id") == LICENSE_ID and el.text and el.text.strip():
+            return el.text.strip()
+    raise ToolError("Lizenztext nicht gefunden (android-sdk-license)")
+
+
+def license_sha1(text: str) -> str:
+    return hashlib.sha1(text.strip().encode("utf-8")).hexdigest()
+
+
+def accept_license(sdk: Path, text: str) -> None:
+    """Vermerkt die Annahme (SHA-1 des angezeigten Texts)."""
+    target = sdk / "licenses" / LICENSE_ID
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(license_sha1(text) + "\n", encoding="utf-8")
+    except OSError as e:
+        raise ToolError(f"Lizenzvermerk nicht schreibbar: {e}") from e
 
 
 # ---- Laden und Entpacken -----------------------------------------------------
@@ -367,12 +405,22 @@ def main(argv: list[str], root: Path = ROOT, env: Mapping[str, str] | None = Non
             raise UsageError("Fehler: Befehl fehlt (check)")
         if argv[:2] == ["fetch", "android"] and len(argv) == 2:
             sdk, own = sdk_dir(root, env)
+            if own and not sdk_complete(sdk) and not license_accepted(sdk):
+                raise ToolError("Android-SDK-Lizenz nicht angenommen (erst license, dann accept-license)")
             if own:
                 fetch_android(sdk, lambda pid, d, t: emit({"event": "progress", "id": pid, "done": d, "total": t}),
                               lambda: False, env=env)
         elif argv[:2] == ["fetch", "sdl3"] and len(argv) == 2:
             fetch_sdl3(root, lambda d, t: emit({"event": "progress", "id": "sdl3-source", "done": d, "total": t}),
                        env=env)
+        elif argv == ["license"]:
+            text = license_text(env)
+            emit({"event": "license", "id": LICENSE_ID, "text": text, "sha1": license_sha1(text)})
+        elif argv[:2] == ["accept-license", "--sha1"] and len(argv) == 3:
+            text = license_text(env)
+            if license_sha1(text) != argv[2].lower():
+                raise ToolError("Lizenztext hat sich geändert, bitte neu anzeigen und annehmen")
+            accept_license(own_sdk(root), text)  # ein System-SDK hat eigene Vermerke
         elif argv[0] == "check" and len(argv) == 1:
             missing = check(root, env, os_release=os_release)
             for m in missing:
