@@ -128,6 +128,11 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(c[c.index("--disc") + 1], str(Path("rel/a & b.cue").resolve()))
         self.assertEqual(c[c.index("--bios") + 1], str(Path("b/x.bin").resolve()))
 
+    def test_skip_hash_check_reaches_codegen(self):
+        c = generate_cmd(parse_args(["--itf1996", "a.cue", "--skip-hash-check"]), ROOT, "itf1996", "py")
+        self.assertIn("--skip-hash-check", c)
+        self.assertNotIn("--skip-hash-check", generate_cmd(parse_args(["--itf1996", "a.cue"]), ROOT, "itf1996", "py"))
+
     def test_check_passthrough_only_for_codegen(self):
         with self.assertRaises(BuildError) as e:
             check(2, "Build")

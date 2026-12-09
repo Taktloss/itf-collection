@@ -36,6 +36,7 @@ Optionen:
                       Standard %LOCALAPPDATA%/retcomm/toolchains/
                       cmake-clang-v1/v1.0.14)
   --json-progress     Fortschritt als eine JSON-Zeile je Ereignis auf stdout
+  --skip-hash-check   Disc auch ohne passende Prüfsumme verwenden (eigener Dump)
   --stop-on-stdin-eof Abbrechen, sobald stdin geschlossen wird (für den Assistenten)
   -h, --help          diese Hilfe
 
@@ -95,6 +96,7 @@ class Options:
     install: str = ""
     json_progress: bool = False
     stop_on_stdin_eof: bool = False
+    skip_hash_check: bool = False
     jobs: int = 0
     toolchain: str = ""
     no_launcher: bool = False
@@ -137,6 +139,8 @@ def parse_args(argv: list[str]) -> Options:
             o.json_progress = True
         elif a == "--stop-on-stdin-eof":
             o.stop_on_stdin_eof = True
+        elif a == "--skip-hash-check":
+            o.skip_hash_check = True
         elif a == "--jobs":
             v = value(a)
             if not v.isdigit() or int(v) < 1:
@@ -276,6 +280,8 @@ def generate_cmd(opts: Options, root: Path, game: str, python: str) -> list[str]
     # Absolute Pfade: die CLI löst relative Pfade gegen --project-root auf.
     if opts.bios:
         cmd += ["--bios", str(Path(opts.bios).resolve())]
+    if opts.skip_hash_check:
+        cmd.append("--skip-hash-check")
     return cmd
 
 

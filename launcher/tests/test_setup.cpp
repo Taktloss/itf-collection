@@ -1,5 +1,10 @@
 // Tests der Setup-Logik ohne Oberfläche (src/setup_*.h).
 #include "setup_events.h"
+#include "setup_logic.h"
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
 
 #include <cstdio>
 #include <string>
@@ -53,8 +58,110 @@ static void events_tests() {
     check(summary_exit(ok, 0) == 1, "result_ok_false");
 }
 
+static bool has(const std::vector<std::string>& v, const std::string& x) {
+    return std::find(v.begin(), v.end(), x) != v.end();
+}
+
+static std::string tmpdir(const char* name) {
+    auto d = std::filesystem::temp_directory_path() / ("itf_setup_test_" + std::string(name));
+    std::filesystem::remove_all(d);
+    std::filesystem::create_directories(d);
+    return d.string();
+}
+
+static void touch(const std::string& p) {
+    std::filesystem::create_directories(std::filesystem::path(p).parent_path());
+    std::ofstream(p) << "x";
+}
+
+static void logic_tests() {
+    const std::vector<std::string> py = {"/usr/bin/python3"};
+    const std::string disc = "/x/International Track & Field (Europe).cue";
+    BuildRequest r;
+    r.discs["itf1996"] = disc;
+    auto b = build_cmd(py, "/p", r);
+    auto v = verify_disc_cmd(py, "/p", "itf1996", disc, false);
+    // CommandLineTest.keeps_spaces_and_ampersand
+    check(has(b, disc) && has(v, disc), "keeps_spaces_and_ampersand");
+    check(b[0] == "/usr/bin/python3" && b[1] == "/p/tools/build_all.py" && has(b, "--install") &&
+          has(b, "/p/play") && has(b, "--json-progress") && has(b, "--stop-on-stdin-eof") &&
+          !has(b, "--jobs") && !has(b, "--skip-hash-check") && !has(b, "--build-type"), "build_cmd_default");
+    check(v[1] == "/p/psxrecomp/psxrecomp_cli.py" && v[2] == "verify-disc" && has(v, "/p/games/itf1996/game.toml") &&
+          has(v, "/p/games/itf1996") && has(v, "--json-progress") && !has(v, "--skip-hash-check"), "verify_cmd");
+    check(has(verify_disc_cmd(py, "/p", "itf1996", disc, true), "--skip-hash-check"), "verify_skip");
+
+    // PlanTest.one_disc_builds_one_game
+    BuildRequest r2;
+    r2.discs["itf2000"] = "/d/b.cue";
+    r2.jobs = 4;
+    r2.build_type = "dev";
+    r2.skip_hash = true;
+    r2.bios = "/b/bios.bin";
+    b = build_cmd(py, "/p", r2);
+    check(has(b, "--itf2000") && !has(b, "--itf1996") && has(b, "--jobs") && has(b, "4") &&
+          has(b, "--build-type") && has(b, "dev") && has(b, "--skip-hash-check") && has(b, "/b/bios.bin"),
+          "one_disc_builds_one_game");
+
+    auto t = tools_check_cmd(py, "/p");
+    check(t.size() == 3 && t[1] == "/p/tools/itf_tools.py" && t[2] == "check", "tools_check_cmd");
+    auto f = fetch_toolchain_cmd(py, "/p");
+    check(f.size() == 4 && f[2] == "fetch" && f[3] == "toolchain", "fetch_cmd");
+
+    // DiscCheckTest.wrong_game
+    check(classify_disc(true, 3, false, 0) == DiscStatus::WrongGame, "wrong_game");
+    check(classify_disc(true, 3, false, 3) == DiscStatus::Unknown, "unknown_image");
+    check(classify_disc(true, 0, true, -1) == DiscStatus::Ok, "disc_ok");
+    check(classify_disc(false, 0, true, -1) == DiscStatus::Missing, "disc_missing");
+    check(disc_status_text(DiscStatus::Ok, kGames[0], &kGames[1]) ==
+          "International Track & Field (SLES-00333) erkannt", "text_ok");
+    check(disc_status_text(DiscStatus::WrongGame, kGames[0], &kGames[1]) ==
+          "Falsches Spiel: das ist International Track & Field 2", "text_wrong");
+
+    // Projektwurzel
+    const std::string root = tmpdir("root");
+    touch(root + "/tools/build_all.py");
+    std::filesystem::create_directories(root + "/launcher/build-dev");
+    check(find_project_root(root + "/launcher/build-dev", "") == root, "root_dev_build");
+    check(find_project_root(root, "") == root, "root_zip_layout");
+    const std::string other = tmpdir("root_other");
+    touch(other + "/tools/build_all.py");
+    check(find_project_root(root, other) == other, "root_override_wins");
+    check(find_project_root(tmpdir("root_none"), "").empty(), "root_none");
+
+    // Python
+    auto exists_in = [](std::vector<std::string> files) {
+        return [files](const std::string& p) { return std::find(files.begin(), files.end(), p) != files.end(); };
+    };
+    auto p1 = python_command("C:/itf", true, "C:/Python313;C:/x",
+                             exists_in({"C:/itf/.tools/python/python.exe", "C:/Python313/python.exe"}));
+    check(p1.size() == 1 && p1[0] == "C:/itf/.tools/python/python.exe", "python_windows_tools");
+    auto p2 = python_command("C:/itf", true, "C:/Users/a/AppData/Local/Microsoft/WindowsApps;C:/Python313",
+                             exists_in({"C:/Users/a/AppData/Local/Microsoft/WindowsApps/python.exe",
+                                        "C:/Python313/python.exe"}));
+    check(p2.size() == 1 && p2[0] == "C:/Python313/python.exe", "python_windows_skips_store");
+    auto p3 = python_command("/p", false, "/usr/local/bin:/usr/bin", exists_in({"/usr/bin/python3"}));
+    check(p3.size() == 1 && p3[0] == "/usr/bin/python3", "python_linux");
+    check(python_command("/p", false, "/usr/bin", exists_in({})).empty(), "python_none");
+
+    // Ordnerprüfung
+    const std::string long_root = "C:/" + std::string(78, 'a');  // 81 Zeichen
+    check(check_root(long_root, true, 1, false, 100 * kGiB, true).too_long, "root_too_long");
+    check(!check_root(long_root.substr(0, 80), true, 1, false, 100 * kGiB, true).too_long, "root_80_ok");
+    check(!check_root("/" + std::string(200, 'a'), false, 1, false, 100 * kGiB, true).too_long, "root_linux_no_limit");
+    check(!check_root(u8"C:/" + std::string(74, 'a') + u8"äöü", true, 1, false, 100 * kGiB, true).too_long,
+          "root_umlaut_counts_once");
+    RootCheck c = check_root("C:/itf", true, 2, true, 3 * kGiB, true);
+    check(c.need_bytes == 2 * kGiB + 12 * kGiB / 10 && c.low_space && !c.ok(), "root_space");
+    check(!check_root("/p", false, 2, false, 3 * kGiB, false).ok(), "root_not_writable");
+    unsigned long long free_b = 0;
+    bool writable = false;
+    probe_root(root, &free_b, &writable);
+    check(writable && free_b > 0, "probe_root");
+}
+
 int main() {
     events_tests();
+    logic_tests();
     if (failures == 0) std::printf("alle Prüfungen bestanden\n");
     return failures == 0 ? 0 : 1;
 }
