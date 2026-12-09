@@ -62,6 +62,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from build_progress import Progress  # noqa: E402
 from itf_install import install_game  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -282,6 +283,15 @@ class Builder:
         self.root = root
         self.env: dict | None = None
         self.ndk: Path | None = None
+        self.p = Progress(opts.json_progress)
+        self.built: list[str] = []
+
+    def warn(self, text: str) -> None:
+        """Fehlerzeile: im Klartext auf stderr wie bisher, im JSON-Modus als Log."""
+        if self.p.json_mode:
+            self.p.line(text)
+        else:
+            print(text, file=sys.stderr, flush=True)
 
     # -- Vorbereitung
     def prepare(self) -> None:
@@ -312,43 +322,52 @@ class Builder:
             raise UsageError("Fehler: recomp-ui fehlt – git submodule update --init --recursive")
 
     # -- Schritte
-    def cmake_build(self, src: Path, build: Path, args: list[str], target: str | None) -> None:
-        check(run(["cmake", "-S", str(src), "-B", str(build)] + args, self.env), "cmake")
+    def cmake_build(self, game: str, src: Path, build: Path, args: list[str], target: str | None) -> None:
+        def on_line(line: str) -> None:
+            self.p.build_line(game, line)
+        self.p.phase(game, "configure")
+        check(run(["cmake", "-S", str(src), "-B", str(build)] + args, self.env, on_line), "cmake")
+        self.p.phase(game, "build")
         cmd = ["cmake", "--build", str(build)]
         if target:
             cmd += ["--target", target]
         if self.opts.jobs:
             cmd += ["-j", str(self.opts.jobs)]
-        check(run(cmd, self.env), "Build")
+        check(run(cmd, self.env, on_line), "Build")
 
     def build_game(self, game: str) -> bool:
         o, root = self.opts, self.root
         proj = root / "games" / game
         if not (proj / "game.toml").is_file():
-            echo(f"== {game}: noch kein Projekt unter games/{game} – übersprungen")
+            self.p.line(f"== {game}: noch kein Projekt unter games/{game} – übersprungen")
             return False
         disc = o.discs[game]
         if not Path(disc).is_file():
             raise BuildError(f"Fehler: Disc für {game} nicht gefunden: {disc}", 2)
         ensure_framework_link(proj, root)
-        echo(f"== {game}: Codegen aus {Path(disc).name}")
+        self.p.line(f"== {game}: Codegen aus {Path(disc).name}")
         if not o.skip_generate:
-            check(run(generate_cmd(o, root, game, sys.executable), self.env), "Codegen")
+            self.p.phase(game, "generate")
+            cmd = generate_cmd(o, root, game, sys.executable)
+            if o.json_progress:
+                cmd.append("--json-progress")
+            check(run(cmd, self.env, lambda line: self.p.cli_line(game, line)), "Codegen")
         base = cmake_game_args(o, root, game, HOST_IS_WINDOWS)
         if o.platform == "android":
             for abi in o.android_abis:
                 d = build_dir_name(o, abi)
-                echo(f"== {game}: Build ({o.build_type}) nach games/{game}/{d}")
-                self.cmake_build(proj, proj / d, base + [
+                self.p.line(f"== {game}: Build ({o.build_type}) nach games/{game}/{d}")
+                self.cmake_build(game, proj, proj / d, base + [
                     f"-DCMAKE_TOOLCHAIN_FILE={self.ndk / 'build/cmake/android.toolchain.cmake'}",
                     f"-DANDROID_ABI={abi}", "-DANDROID_PLATFORM=android-29"], "psx-runtime")
         else:
             d = build_dir_name(o)
-            echo(f"== {game}: Build ({o.build_type}) nach games/{game}/{d}")
-            self.cmake_build(proj, proj / d, base, "psx-runtime")
+            self.p.line(f"== {game}: Build ({o.build_type}) nach games/{game}/{d}")
+            self.cmake_build(game, proj, proj / d, base, "psx-runtime")
             dest = install_dest(o, game)
             if dest is not None:
-                echo(f"== {game}: Installation nach {dest}")
+                self.p.phase(game, "install")
+                self.p.line(f"== {game}: Installation nach {dest}")
                 try:
                     install_game(proj / d, dest, root, str(Path(disc).resolve()))
                 except OSError as e:
@@ -358,10 +377,10 @@ class Builder:
     def build_launcher(self) -> None:
         o = self.opts
         d = build_dir_name(o)
-        echo(f"== launcher: Build ({o.build_type}) nach launcher/{d}")
+        self.p.line(f"== launcher: Build ({o.build_type}) nach launcher/{d}")
         args = ["-G", "Ninja", f"-DCMAKE_BUILD_TYPE={'Debug' if o.build_type == 'Debug' else 'Release'}"]
         args += compiler_args(o, self.root, HOST_IS_WINDOWS)
-        self.cmake_build(self.root / "launcher", self.root / "launcher" / d, args, None)
+        self.cmake_build("launcher", self.root / "launcher", self.root / "launcher" / d, args, None)
 
     def build_android_apk(self) -> None:
         """Spielbibliotheken (gestrippt) und Spieldateien nach android/build/stage,
@@ -382,10 +401,11 @@ class Builder:
                     continue
                 (stage / "jniLibs" / abi).mkdir(parents=True, exist_ok=True)
                 check(run([str(strip), "--strip-unneeded", "-o",
-                           str(stage / "jniLibs" / abi / libs[0].name), str(libs[0])]), "strip")
+                           str(stage / "jniLibs" / abi / libs[0].name), str(libs[0])], None, self.p.line),
+                      "strip")
                 data = d
             if data is None:
-                echo(f"== {game}: kein Android-Build – nicht im APK")
+                self.p.line(f"== {game}: kein Android-Build – nicht im APK")
                 continue
             g = stage / "assets/games" / game
             g.mkdir(parents=True)
@@ -400,8 +420,9 @@ class Builder:
             n += 1
         if n == 0:
             raise BuildError("Fehler: kein Spiel für Android gebaut")
+        self.p.phase("android", "apk")
         check(run([str(root / "tools/android/build_apk.sh"), "--stage", str(stage),
-                   "--out", str(root / "android/build/ITF-Collection.apk")]), "APK")
+                   "--out", str(root / "android/build/ITF-Collection.apk")], None, self.p.line), "APK")
 
     def run_all(self) -> None:
         o = self.opts
@@ -409,43 +430,56 @@ class Builder:
         for game in GAMES:
             if game in planned_games(o):
                 try:
-                    self.build_game(game)
+                    if self.build_game(game):
+                        self.built.append(game)
                 except BuildError as e:
                     if str(e).startswith("Fehler"):
-                        print(e, file=sys.stderr, flush=True)
-                    print(f"== {game}: fehlgeschlagen (Exit {e.code})", file=sys.stderr, flush=True)
+                        self.warn(str(e))
+                    self.warn(f"== {game}: fehlgeschlagen (Exit {e.code})")
                     raise
             elif not o.launcher_only:
-                echo(f"== {game}: keine Disc angegeben – übersprungen")
+                self.p.line(f"== {game}: keine Disc angegeben – übersprungen")
         if o.platform == "android":
             try:
                 self.build_android_apk()
             except BuildError:
-                print("== android: APK fehlgeschlagen", file=sys.stderr, flush=True)
+                self.warn("== android: APK fehlgeschlagen")
                 raise
         elif not o.no_launcher:
             try:
+                self.p.phase("launcher", "launcher")
                 self.build_launcher()
             except BuildError:
-                print("== launcher: fehlgeschlagen", file=sys.stderr, flush=True)
+                self.warn("== launcher: fehlgeschlagen")
                 raise
-        echo("== fertig")
+        self.p.line("== fertig")
 
 
 def main(argv: list[str], root: Path = ROOT) -> int:
     if any(a in ("-h", "--help") for a in argv):
         print(__doc__)
         return 0
+    json_mode = "--json-progress" in argv
+    progress = Progress(json_mode)
+    builder = None
     try:
         opts = parse_args(argv)
-        Builder(opts, root).run_all()
+        builder = Builder(opts, root)
+        progress = builder.p
+        builder.run_all()
     except UsageError as e:
-        print(e, file=sys.stderr)
-        return 2
+        if json_mode:
+            progress.error(str(e), 2)
+        else:
+            print(e, file=sys.stderr)
+        code = 2
     except BuildError as e:
-        return e.code
-    return 0
-
+        progress.error(str(e), e.code)
+        code = e.code
+    else:
+        code = 0
+    progress.result(code, builder.built if builder else [])
+    return code
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
