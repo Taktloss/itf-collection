@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Release-ZIP je Plattform: Quellen ohne Spieldaten plus fertiger Launcher.
 
-Inhalt: alle eingecheckten Dateien (git ls-files --recurse-submodules), dazu
+Inhalt: alle Dateien aus HEAD, in Submodulen aus dem dort eingetragenen
+Commit (gelesen aus den Git-Objekten, nicht vom Arbeitsbaum: der Bau
+schreibt z. B. psxrecomp/overlay_toolchain/ neu), dazu
 an der ZIP-Wurzel der Launcher mit fonts/, unter Linux SDL3 in lib/ (RUNPATH
 $ORIGIN/lib), unter Windows die MinGW-DLLs neben der EXE. Discs, generierter
 Code, Builds, play/ und .tools/ werden abgelehnt (Exit 1, kein ZIP).
@@ -20,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,12 +75,60 @@ def forbidden_entries(names: list[str]) -> list[str]:
     return bad
 
 
-def tracked_files(root: Path) -> list[str]:
-    out = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--recurse-submodules"],
+@dataclass
+class GitFile:
+    name: str          # Pfad relativ zur Paketwurzel
+    executable: bool
+    sha: str
+    repo: Path         # Repo, in dem das Objekt liegt
+
+
+def committed_files(repo: Path, commit: str = "HEAD", prefix: str = "") -> list[GitFile]:
+    """Alle Dateien des Commits, Submodule rekursiv mit ihrem eingetragenen Commit."""
+    out = subprocess.run(["git", "-C", str(repo), "ls-tree", "-r", "-z", "--full-tree", commit],
                          check=True, capture_output=True).stdout
-    names = [n for n in out.decode("utf-8").split("\0") if n]
-    # Lokal gelöschte, aber eingecheckte Dateien fallen weg.
-    return [n for n in names if (root / n).is_file()]
+    files: list[GitFile] = []
+    for rec in out.decode("utf-8").split("\0"):
+        if not rec:
+            continue
+        meta, path = rec.split("\t", 1)
+        mode, kind, sha = meta.split()
+        name = prefix + path
+        if kind == "commit":
+            sub = repo / path
+            ok = (sub / ".git").exists() and subprocess.run(
+                ["git", "-C", str(sub), "cat-file", "-e", f"{sha}^{{commit}}"], capture_output=True).returncode == 0
+            if not ok:
+                raise ReleaseError(f"Submodul {name} fehlt oder ohne Commit {sha[:7]} "
+                                   "(git submodule update --init --recursive)")
+            files += committed_files(sub, sha, name + "/")
+        elif mode == "120000":
+            raise ReleaseError(f"symbolischer Link {name} wird nicht unterstützt")
+        else:
+            files.append(GitFile(name, mode == "100755", sha, repo))
+    return files
+
+
+def read_blobs(files: list[GitFile]) -> dict[str, bytes]:
+    """Inhalt je sha, mit einem git cat-file --batch pro Repo."""
+    data: dict[str, bytes] = {}
+    by_repo: dict[Path, list[str]] = {}
+    for f in files:
+        by_repo.setdefault(f.repo, []).append(f.sha)
+    for repo, shas in by_repo.items():
+        shas = list(dict.fromkeys(shas))
+        out = subprocess.run(["git", "-C", str(repo), "cat-file", "--batch"], input="\n".join(shas).encode() + b"\n",
+                             check=True, capture_output=True).stdout
+        pos = 0
+        for sha in shas:
+            nl = out.index(b"\n", pos)
+            head = out[pos:nl].split()
+            if len(head) != 3 or head[1] != b"blob":
+                raise ReleaseError(f"Git-Objekt {sha} nicht lesbar in {repo}")
+            size = int(head[2])
+            data[sha] = out[nl + 1:nl + 1 + size]
+            pos = nl + 1 + size + 1
+    return data
 
 
 def collect_dlls(binary: Path, dest: Path, mingw_bin: Path = MINGW_BIN, objdump: str = OBJDUMP) -> list[str]:
@@ -120,6 +171,13 @@ def sdl_library(binary: Path) -> Path:
     raise ReleaseError("libSDL3 nicht gefunden (ldd)")
 
 
+def add_blob(z: zipfile.ZipFile, data: bytes, arcname: str, executable: bool) -> None:
+    info = zipfile.ZipInfo(arcname, date_time=(2026, 1, 1, 0, 0, 0))
+    info.compress_type = zipfile.ZIP_DEFLATED
+    info.external_attr = (0o100755 if executable else 0o100644) << 16
+    z.writestr(info, data, compresslevel=6)
+
+
 def add_file(z: zipfile.ZipFile, src: Path, arcname: str) -> None:
     info = zipfile.ZipInfo.from_file(src, arcname)
     info.compress_type = zipfile.ZIP_DEFLATED
@@ -136,7 +194,8 @@ def build_release(platform: str, version: str, out: Path, root: Path, launcher_d
     launcher = launcher_dir / exe_name
     if not launcher.is_file():
         raise ReleaseError(f"Launcher fehlt: {launcher}")
-    names = tracked_files(root)
+    files = committed_files(root)
+    names = [f.name for f in files]
     bad = forbidden_entries(names)
     if bad:
         raise ReleaseError("verbotene Datei " + ", ".join(bad[:10]) + (" ..." if len(bad) > 10 else ""))
@@ -166,8 +225,9 @@ def build_release(platform: str, version: str, out: Path, root: Path, launcher_d
         partial = target.with_name(target.name + ".part")
         try:
             with zipfile.ZipFile(partial, "w") as z:
-                for n in names:
-                    add_file(z, root / n, f"{top}/{n}")
+                blobs = read_blobs(files)
+                for f in files:
+                    add_blob(z, blobs[f.sha], f"{top}/{f.name}", f.executable)
                 for src, arc in extra:
                     add_file(z, src, f"{top}/{arc}")
             partial.replace(target)
@@ -177,7 +237,7 @@ def build_release(platform: str, version: str, out: Path, root: Path, launcher_d
 
 
 def default_version(root: Path) -> str:
-    r = subprocess.run(["git", "-C", str(root), "describe", "--tags", "--always", "--dirty"],
+    r = subprocess.run(["git", "-C", str(root), "describe", "--tags", "--always"],
                        capture_output=True, text=True)
     return r.stdout.strip() or "unbekannt"
 

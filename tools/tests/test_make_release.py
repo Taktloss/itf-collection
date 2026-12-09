@@ -51,6 +51,7 @@ class ZipTest(unittest.TestCase):
         (self.root / "README.md").write_text("r\n")
         git(self.root, "init", "-q")
         git(self.root, "add", ".")
+        self.commit(self.root)
         (self.root / "x.cue").write_text("ungetrackt\n")  # darf nicht ins ZIP
         self.launcher = base / "launcher"
         (self.launcher / "fonts").mkdir(parents=True)
@@ -58,6 +59,14 @@ class ZipTest(unittest.TestCase):
         (self.launcher / "itf-collection").chmod(0o755)
         (self.launcher / "fonts" / "LatoLatin-Regular.ttf").write_text("f\n")
         self.out = base / "out"
+
+    @staticmethod
+    def commit(repo: Path) -> None:
+        git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "t")
+
+    def zip_text(self, name: str) -> str:
+        with zipfile.ZipFile(self.out / "ITF-Collection-T-linux-x64.zip") as z:
+            return z.read(f"ITF-Collection-T/{name}").decode()
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -83,9 +92,46 @@ class ZipTest(unittest.TestCase):
             "ITF-Collection-T/LIESMICH.txt"]))
         self.assertTrue((info.external_attr >> 16) & 0o100, "Launcher bleibt ausführbar")
 
+    def test_content_from_commit_not_worktree(self):
+        (self.root / "tools" / "build_all.py").write_text("lokal geaendert\n")
+        (self.root / "README.md").unlink()
+        self.assertEqual(self.run_main(), 0)
+        self.assertEqual(self.zip_text("tools/build_all.py"), "print('x')\n")
+        self.assertEqual(self.zip_text("README.md"), "r\n")
+
+    def test_submodule_content_from_recorded_commit(self):
+        sub = Path(self.tmp.name) / "sub"
+        sub.mkdir()
+        (sub / "core.c").write_text("eingetragen\n")
+        git(sub, "init", "-q")
+        git(sub, "add", ".")
+        self.commit(sub)
+        git(self.root, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(sub), "psxrecomp")
+        self.commit(self.root)
+        (self.root / "psxrecomp" / "core.c").write_text("vom letzten Bau\n")
+        (self.root / "psxrecomp" / "neu.txt").write_text("ungetrackt\n")
+        self.assertEqual(self.run_main(), 0)
+        self.assertEqual(self.zip_text("psxrecomp/core.c"), "eingetragen\n")
+        with zipfile.ZipFile(self.out / "ITF-Collection-T-linux-x64.zip") as z:
+            self.assertNotIn("ITF-Collection-T/psxrecomp/neu.txt", z.namelist())
+
+    def test_refuses_missing_submodule(self):
+        sub = Path(self.tmp.name) / "sub"
+        sub.mkdir()
+        (sub / "core.c").write_text("x\n")
+        git(sub, "init", "-q")
+        git(sub, "add", ".")
+        self.commit(sub)
+        git(self.root, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(sub), "psxrecomp")
+        self.commit(self.root)
+        git(self.root, "submodule", "deinit", "-q", "-f", "psxrecomp")
+        self.assertEqual(self.run_main(), 1)
+        self.assertIn("Submodul psxrecomp", self.stderr)
+
     def test_refuses_forbidden(self):
         (self.root / "a.cue").write_text("disc\n")
         git(self.root, "add", "a.cue")
+        self.commit(self.root)
         self.assertEqual(self.run_main(), 1)
         self.assertIn("Fehler: verbotene Datei a.cue", self.stderr)
         self.assertFalse((self.out / "ITF-Collection-T-linux-x64.zip").exists())
