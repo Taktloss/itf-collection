@@ -670,3 +670,26 @@ Frische Kopie des Linux-Pakets, Spiele mit Testvorlage, disc.cfg und leeren Memo
 - **Nicht geprüft:** Systemdialoge am Desktop (der Import lief über dieselbe Funktion ohne Dialog), Ordnerauswahl und Entfernen auf dem Gerät, echtes Windows.
 - Am Desktop mit nur einem installierten Spiel gab es zunächst keine Startseite (Direktstart, Phase 7b). Seit 2026-12-09 erscheint sie immer (DECISIONS).
 - Nebenbefund 2026-12-09: Nach einem Systemupdate (SDL3 0.4.18 → 0.4.20) brach der Bau in `launcher/build-dev` ab, weil der Cache noch auf die alte `.so` zeigte. Neu konfigurieren (`cmake -S launcher -B launcher/build-dev`) behebt es.
+
+## Phase 9 – Setup-Assistent (ab 2026-12-09, in Arbeit)
+
+Entwurf: `docs/superpowers/specs/2026-12-09-setup-assistent-design.md`, Entscheidungen in DECISIONS (Setup im Launcher, Build-Weg in Python, Quellpaket).
+
+### Windows-Werkzeugpaket von psxrecomp
+- `cmake-clang-v1-windows-x64.zip` v1.0.14 (GitHub RetroPortingToolKit/RetroPorting-Toolchains), 209 MB, SHA-256 `28da9742385e7ff875b3d9311e8ed89dbdc84f27b6ecba2bc0d0acc11f6d2b4d`, entpackt ~800 MB. Inhalt: llvm-mingw mit Clang 22.1.8, CMake 3.31.12, Ninja, ccache, busybox, SDL3 und zlib unter `deps/`, `env.bat`. **Kein Python**, obwohl `env.bat` `python\` erwartet.
+- Die EXE ist statisch gelinkt, sie braucht nur Windows-System-DLLs.
+- **fmt 9.1.0 + Clang 22:** Die Runtime übersetzt `ps1_exe_parser.cpp` und `config_loader.cpp` aus dem Recompiler mit C++20; dort scheitert `consteval`. `-DCMAKE_CXX_FLAGS=-DFMT_CONSTEVAL=` reicht (fmt fragt `#ifndef FMT_CONSTEVAL` ab), kein Eingriff ins Submodul. Der Recompiler selbst (`psxrecomp-game`, C++17) baut ohne Umweg.
+- Embeddable-Python von python.org: `python-3.13.11-embed-amd64.zip`, 10,9 MB, SHA-256 `1ec066fb61ba5e8c73e29e048cd07c26850f74585e3a116005135b31b8004890`. Das CLI von psxrecomp braucht nur die Standardbibliothek (ab 3.11).
+
+### Teil 1: tools/build_all.py
+- Python-Port von `build_all.sh` (das nur noch eine Hülle ist), dazu `--install`, `--json-progress`, `--jobs`, `--toolchain`, `--no-launcher`. Tests: `python3 -m unittest discover -s tools/tests`.
+- `tools/itf_install.py`: gemeinsamer Installationsschritt für `build_all.py --install` und `package.sh`. Seitdem kommt die Mod-Auswahl (`mods/state.toml`) des Build-Ordners nicht mehr ins Paket.
+- Windows: Programme startet Python mit dem PATH des Elternprozesses, nicht dem übergebenen `env` – deshalb wird `cmake` über den PATH des Pakets aufgelöst. Umgeleitete Ausgabe ist dort cp1252: ohne `errors="replace"` brach `build_all.py` an einer Zeile des Codegens ab (Test `test_cp1252_stream_does_not_crash`). Der Codegen läuft mit `PYTHONUTF8=1`.
+- Der Framework-Link `games/<spiel>/psxrecomp` ist unter Windows eine Junction (`_winapi.CreateJunction`, ohne Adminrechte). Unter Wine sieht ein Linux-Symlink wie ein normaler Ordner aus, und Wine legt die Junction auf Linux-Seite als leeren Ordner `psxrecomp?` ab.
+- **Geprüft:**
+  - Linux: Build beider Spiele über die Hülle, Rauchtest und Collection-Test bestanden.
+  - Windows nativ unter Wine (Wine 11.21, Embeddable-Python 3.13.11): Recompiler, Codegen, Build und `--install` von ITF 1 mit dem Paket. race100 mit Software-Renderer **bitgleich** (74 Einträge, Bilder und Ton).
+  - Der vom Windows-Recompiler erzeugte Code baut unter Linux bitgleich (Rauchtest nach `--skip-generate`).
+- Wine stürzt beim Build gelegentlich ab (Page Fault in `ninja.exe`, Compiler oder `windres`); ein neuer Lauf geht durch. Nur unter Wine beobachtet.
+  - Android: `build_all.py --launcher-only --platform android` packt das APK aus den vorhandenen Builds (beide Spiele, arm64 und x86_64, 169 MB). Den NDK-Build der Spiele selbst habe ich über `build_all.py` nicht neu laufen lassen.
+- Ungeprüft: echtes Windows, Pfade mit Umlauten unter Windows.
