@@ -712,6 +712,9 @@ int main(int argc, char** argv) {
             ImGui::BeginDisabled(tex_busy || !android_games_ready(project_root));
             if (ImGui::Button("Android-APK bauen...")) android_open(android, wctx);
             ImGui::EndDisabled();
+            if (!android_games_ready(project_root) &&
+                ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("Erst ein Spiel einrichten");
 #endif
         }
         }  // Startseite

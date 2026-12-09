@@ -113,6 +113,12 @@ bool android_games_ready(const std::string& root) {
     return false;
 }
 
+unsigned long long android_need_bytes(const std::vector<std::string>& game_ids) {
+    unsigned long long need = 300000000ULL;
+    for (const auto& id : game_ids) need += id == "itf2000" ? 1150000000ULL : 750000000ULL;
+    return need;
+}
+
 std::vector<std::string> fetch_toolchain_cmd(const std::vector<std::string>& py, const std::string& root) {
     std::vector<std::string> c = py;
     c.insert(c.end(), {root + "/tools/itf_tools.py", "fetch", "toolchain"});

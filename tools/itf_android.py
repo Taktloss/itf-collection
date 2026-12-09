@@ -42,7 +42,7 @@ from pathlib import Path
 from typing import Callable, Mapping, TextIO
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from itf_tools import (CHUNK, INSTALL, OS_RELEASE, PROGRESS_INTERVAL, TIMEOUT, Missing, ToolError,  # noqa: E402
+from itf_tools import (CHUNK, INSTALL, Download, OS_RELEASE, PROGRESS_INTERVAL, TIMEOUT, Missing, ToolError,  # noqa: E402
                        UsageError, _remove, _unsafe_entry, package_manager, sdl3_source)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -178,7 +178,8 @@ def check(root: Path, env: Mapping[str, str], *, os_release: Path | None = None)
         total = sum(p.size for p in ANDROID_PACKAGES.values())
         listing = ", ".join(f"{p.file} ({mb(p.size)})" for p in ANDROID_PACKAGES.values())
         missing.append(Missing(id="android-sdk", name=NAMES["android-sdk"], blocking=True,
-                               hint=f"Download {mb(total)} von dl.google.com nach {sdk}: {listing}"))
+                               hint=f"Download {mb(total)} von dl.google.com nach {sdk}: {listing}",
+                               download=Download(url=URL_BASE, size=total, sha256="")))
     sdl = sdl3_dir(root, env)
     if sdl is None or not (sdl / "CMakeLists.txt").is_file():
         source = sdl3_source(root)

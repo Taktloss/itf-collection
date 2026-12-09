@@ -12,7 +12,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
 import itf_android  # noqa: E402
-from itf_android import ANDROID_PACKAGES, check, jdk_version, sdk_complete, sdk_dir  # noqa: E402
+from itf_android import ANDROID_PACKAGES, URL_BASE, check, jdk_version, sdk_complete, sdk_dir  # noqa: E402
 
 SHA1 = "0123456789abcdef0123456789abcdef01234567"
 
@@ -78,6 +78,7 @@ class AndroidCheckTest(unittest.TestCase):
         self.assertTrue(all(m.blocking for m in got))
         self.assertEqual(got[0].hint, "sudo dnf install java-21-openjdk-devel")
         self.assertIn("862 MB", got[2].hint)
+        self.assertEqual((got[2].download.url, got[2].download.size), (URL_BASE, 861905972))
         self.assertEqual(got[3].download.sha256, "a" * 64)
 
     def test_jdk_too_old(self):

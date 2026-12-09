@@ -48,6 +48,8 @@ void load_games(AndroidWizard& a) {
         g.disc_present = !g.disc.empty() && fs::is_regular_file(fs::u8path(g.disc), ec);
         a.games.push_back(g);
     }
+    bool writable = false;
+    probe_root(a.ctx.root, &a.free_bytes, &writable);
 }
 
 bool missing_has(const AndroidWizard& a, const char* id) {
@@ -295,7 +297,11 @@ bool page_tools(AndroidWizard& a, ImFont* title) {
         if (!a.fetch_error.empty()) ImGui::TextColored(kRed, "%s", a.fetch_error.c_str());
         const bool license_ready = !need_license || !a.license_sha1.empty();
         ImGui::BeginDisabled(!license_ready);
-        if (ImGui::Button(need_license ? "Lizenz annehmen und herunterladen" : "Herunterladen")) {
+        long long bytes = 0;
+        for (const auto& m : a.missing) bytes += m.size;
+        std::string label = need_license ? "Lizenz annehmen und herunterladen" : "Herunterladen";
+        if (bytes > 0) label += " (" + std::to_string((bytes + 500000) / 1000000) + " MB)";
+        if (ImGui::Button(label.c_str())) {
             a.fetch_error.clear();
             a.fetch_cancelled = false;
             a.fetch_queue.clear();
@@ -324,6 +330,14 @@ void page_build(AndroidWizard& a, ImFont* title) {
     header(title, "APK bauen", 2);
     ImGui::TextWrapped("In die APK kommen die am PC eingerichteten Spiele, gebaut für Handys mit 64-Bit-ARM "
                        "(arm64-v8a). Das dauert etwa so lange wie das Bauen am PC.");
+    std::vector<std::string> ids;
+    for (const auto& g : a.games)
+        if (g.disc_present) ids.push_back(g.id);
+    if (!ids.empty()) {
+        const unsigned long long need = android_need_bytes(ids);
+        ImGui::TextColored(a.free_bytes < need ? kRed : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled),
+                           "Platzbedarf etwa %.1f GB, frei %.1f GB", need / 1e9, a.free_bytes / 1e9);
+    }
     int usable = 0;
     for (const auto& g : a.games) {
         ImGui::TextUnformatted(g.title.c_str());

@@ -40,6 +40,9 @@ std::vector<std::string> android_cmd(const std::vector<std::string>& py, const s
                                      const std::vector<std::string>& args);
 // Mindestens ein Spiel am PC eingerichtet (play/games/<id>/disc.cfg)?
 bool android_games_ready(const std::string& root);
+// Platzbedarf des APK-Baus für diese Spiele; gleiche Werte wie
+// ANDROID_BUILD_BYTES und APK_EXTRA_BYTES in tools/itf_android.py.
+unsigned long long android_need_bytes(const std::vector<std::string>& game_ids);
 
 struct BuildRequest {
     std::map<std::string, std::string> discs;  // Spiel-ID -> Disc; fehlt = nicht bauen

@@ -31,6 +31,7 @@ struct AndroidWizard {
     WizardContext ctx;
     std::vector<std::string> python;
     std::vector<AndroidGame> games;
+    unsigned long long free_bytes = 0;  // beim Laden der Spiele gemessen
 
     // Werkzeuge
     std::unique_ptr<SetupProcess> check_proc, license_proc, fetch_proc;
