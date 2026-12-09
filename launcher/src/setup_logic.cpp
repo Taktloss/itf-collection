@@ -1,6 +1,7 @@
 // setup_logic.cpp – siehe setup_logic.h.
 #include "setup_logic.h"
 
+#include <cctype>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -126,6 +127,7 @@ DiscStatus classify_disc(bool file_exists, int exit_this, bool verified_this, in
     if (!file_exists) return DiscStatus::Missing;
     if (exit_this == 0) return DiscStatus::Ok;
     (void)verified_this;
+    if (exit_this != kExitVerify) return DiscStatus::CheckFailed;  // Absturz, Aufruffehler
     if (exit_other == 0) return DiscStatus::WrongGame;
     return DiscStatus::Unknown;
 }
@@ -139,6 +141,8 @@ std::string disc_status_text(DiscStatus s, const CollectionGame& g, const Collec
     case DiscStatus::WrongGame:
         return std::string("Falsches Spiel: das ist ") + (other ? other->title : "ein anderes Spiel");
     case DiscStatus::Missing: return "Datei nicht gefunden";
+    case DiscStatus::Deferred: return "CHD-Abbild: wird beim Bauen geprüft";
+    case DiscStatus::CheckFailed: return "Prüfung fehlgeschlagen";
     }
     return "";
 }
@@ -163,4 +167,18 @@ void probe_root(const std::string& root, unsigned long long* free_bytes, bool* w
     const fs::path test = fs::u8path(root) / ".itf-write-test";
     { std::ofstream f(test); *writable = f.good() && (f << "x").good(); }
     fs::remove(test, ec);
+}
+
+bool disc_check_deferred(const std::string& path) {
+    if (path.size() < 4) return false;
+    std::string ext = path.substr(path.size() - 4);
+    for (auto& c : ext) c = (char)std::tolower((unsigned char)c);
+    return ext == ".chd";
+}
+
+bool tools_check_failed(int code, const std::vector<SetupEvent>& missing) {
+    if (code == 0) return false;
+    for (const auto& m : missing)
+        if (m.blocking) return false;  // Exit ≠ 0 erklärt sich durch das fehlende Werkzeug
+    return true;
 }

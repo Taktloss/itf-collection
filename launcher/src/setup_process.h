@@ -29,7 +29,8 @@ public:
     bool start(const std::vector<std::string>& args, const std::string& cwd,
                const std::string& log_path, bool stdin_pipe);
     std::vector<SetupEvent> poll();   // neue Ereignisse seit dem letzten Aufruf
-    bool running() const { return running_; }
+    // true, solange der Prozess läuft oder noch Ereignisse auf poll() warten.
+    bool running() const;
     bool started() const { return proc_ != nullptr; }
     int exit_code() const;            // nach dem Ende: summary_exit
     RunSummary summary() const;
@@ -50,4 +51,5 @@ private:
     int process_exit_ = -1;
     std::string log_path_, start_error_;
     Uint64 stop_at_ = 0;
+    void* win_handle_ = nullptr;  // Windows: eigenes Prozess-Handle für den Exit-Code
 };

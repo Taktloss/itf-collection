@@ -87,9 +87,16 @@ int run_setup_headless(const HeadlessOptions& o, const std::string& exe_dir) {
 
     // 1. Werkzeuge
     std::vector<SetupEvent> missing;
-    run_to_end(tools_check_cmd(py, root), root, "", false, [&](const SetupEvent& e) {
+    std::string tools_error;
+    const int tools_code = run_to_end(tools_check_cmd(py, root), root, "", false, [&](const SetupEvent& e) {
         if (e.kind == EventKind::Missing) missing.push_back(e);
+        if (e.kind == EventKind::Error) tools_error = e.message;
     });
+    if (tools_check_failed(tools_code, missing)) {
+        std::fprintf(stderr, "Fehler: Werkzeugprüfung fehlgeschlagen (Exit %d)%s%s\n", tools_code,
+                     tools_error.empty() ? "" : ": ", tools_error.c_str());
+        return 1;
+    }
     bool fetch = false, blocked = false;
     for (const auto& m : missing) {
         if (!m.blocking) {
@@ -155,13 +162,18 @@ int run_setup_headless(const HeadlessOptions& o, const std::string& exe_dir) {
         int this_exit = -1, other_exit = -1;
         bool verified = false;
         const bool exists = file_exists(disc);
-        if (exists) {
+        const bool deferred = exists && disc_check_deferred(disc);
+        if (exists && !deferred) {
             this_exit = verify(id, &verified);
-            if (this_exit != 0 && other) other_exit = verify(other->id, nullptr);
+            if (this_exit == kExitVerify && other) other_exit = verify(other->id, nullptr);
         }
-        const DiscStatus st = classify_disc(exists, this_exit, verified, other_exit);
+        const DiscStatus st = deferred ? DiscStatus::Deferred : classify_disc(exists, this_exit, verified, other_exit);
         std::printf("%s: %s\n", id.c_str(), disc_status_text(st, *g, other).c_str());
-        if (st == DiscStatus::Ok || (st == DiscStatus::Unknown && o.skip_hash)) {
+        if (st == DiscStatus::CheckFailed) {
+            std::fprintf(stderr, "Fehler: verify-disc endete mit Exit %d\n", this_exit);
+            return 1;
+        }
+        if (st == DiscStatus::Ok || st == DiscStatus::Deferred || (st == DiscStatus::Unknown && o.skip_hash)) {
             req.discs[id] = disc;
             continue;
         }

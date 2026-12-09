@@ -51,6 +51,12 @@
 
 #include <atomic>
 #include <cstdio>
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -332,11 +338,24 @@ void apply_style() {
     c[ImGuiCol_NavHighlight] = ImVec4(0.95f, 0.75f, 0.20f, 1.0f);
 }
 
+// Windows: der Launcher ist ein GUI-Programm ohne Konsole. Für --setup an
+// die Konsole des Aufrufers hängen (cmd/PowerShell), damit die Ausgabe dort
+// erscheint. cmd wartet trotzdem nicht: „start /wait itf-collection --setup …“.
+void attach_parent_console() {
+#ifdef _WIN32
+    if (!AttachConsole(ATTACH_PARENT_PROCESS)) return;
+    std::freopen("CONOUT$", "w", stdout);
+    std::freopen("CONOUT$", "w", stderr);
+    SetConsoleOutputCP(CP_UTF8);
+#endif
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     Options opt = parse_args(argc, argv);
     if (opt.setup) {
+        attach_parent_console();
         if (opt.headless.build_type != "release" && opt.headless.build_type != "dev")
             opt.headless.errors.push_back("--build-type release|dev");
         const char* base = SDL_GetBasePath();

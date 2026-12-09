@@ -7,6 +7,7 @@
 #pragma once
 
 #include "games.h"
+#include "setup_events.h"
 
 #include <functional>
 #include <map>
@@ -46,7 +47,15 @@ struct BuildRequest {
 std::vector<std::string> build_cmd(const std::vector<std::string>& py, const std::string& root,
                                    const BuildRequest& r);
 
-enum class DiscStatus { Empty, Checking, Ok, Unknown, WrongGame, Missing };
+// Deferred: .chd, Prüfung erst beim Bauen. CheckFailed: verify-disc selbst
+// scheiterte (Absturz, Exit ≠ 0/3), über das Image ist nichts bekannt.
+constexpr int kExitVerify = 3;  // psxrecomp_cli EXIT_VERIFY: Prüfsumme passt nicht
+enum class DiscStatus { Empty, Checking, Ok, Unknown, WrongGame, Missing, Deferred, CheckFailed };
+// .chd braucht libchdr; psxrecomp baut es bei verify-disc nach und lädt dafür
+// womöglich Werkzeuge. Solche Images prüft erst der Codegen beim Bauen.
+bool disc_check_deferred(const std::string& path);
+// itf_tools.py check endete mit Fehler, ohne ein blockierendes Werkzeug zu melden.
+bool tools_check_failed(int code, const std::vector<SetupEvent>& missing);
 // exit_this/verified_this: verify-disc gegen dieses Spiel; exit_other: gegen
 // das andere Spiel (-1 = nicht geprüft).
 DiscStatus classify_disc(bool file_exists, int exit_this, bool verified_this, int exit_other);

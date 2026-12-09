@@ -2,6 +2,7 @@
 #include "setup_events.h"
 #include "setup_logic.h"
 #include "setup_files.h"
+#include "setup_process.h"
 #include <cstdlib>
 #include <sstream>
 
@@ -123,6 +124,22 @@ static void logic_tests() {
     check(classify_disc(true, 3, false, 3) == DiscStatus::Unknown, "unknown_image");
     check(classify_disc(true, 0, true, -1) == DiscStatus::Ok, "disc_ok");
     check(classify_disc(false, 0, true, -1) == DiscStatus::Missing, "disc_missing");
+    // Review I/M4: Absturz oder Fehler der Prüfung ist kein „unbekanntes Image“.
+    check(classify_disc(true, 1, false, -1) == DiscStatus::CheckFailed, "disc_check_crashed");
+    check(classify_disc(true, 2, false, -1) == DiscStatus::CheckFailed, "disc_check_usage");
+    check(classify_disc(true, 3, false, 1) == DiscStatus::Unknown, "unknown_other_crashed");
+    // Review I4: .chd braucht libchdr (Build, evtl. Download) → erst beim Bauen prüfen.
+    check(disc_check_deferred("/a/b/ITF.CHD") && disc_check_deferred("x.chd"), "chd_deferred");
+    check(!disc_check_deferred("/a/ITF & Co.cue") && !disc_check_deferred("x.iso"), "cue_checked_now");
+    // Review I1: Werkzeugprüfung ohne Ergebnis ist ein Fehler, nicht „alles da“.
+    {
+        std::vector<SetupEvent> none, blocking(1);
+        blocking[0].kind = EventKind::Missing;
+        blocking[0].blocking = true;
+        check(tools_check_failed(1, none), "tools_crash_is_failure");
+        check(!tools_check_failed(1, blocking), "tools_missing_is_not_crash");
+        check(!tools_check_failed(0, none), "tools_ok");
+    }
     check(disc_status_text(DiscStatus::Ok, kGames[0], &kGames[1]) ==
           "International Track & Field (SLES-00333) erkannt", "text_ok");
     check(disc_status_text(DiscStatus::WrongGame, kGames[0], &kGames[1]) ==
@@ -234,8 +251,29 @@ static void files_tests() {
 #endif
 }
 
+// Review M1: Ereignisse, die nach dem Prozessende noch anstehen, dürfen nicht
+// verloren gehen: running() bleibt true, bis poll() sie abgeholt hat.
+static void process_tests() {
+#ifndef _WIN32
+    SetupProcess p;
+    check(p.start({"sh", "-c", "echo '{\"event\": \"result\", \"code\": 0}'"}, ".", "", false), "proc_start");
+    p.wait();
+    check(p.running(), "proc_pending_counts_as_running");
+    const auto ev = p.poll();
+    check(ev.size() == 1 && ev[0].kind == EventKind::Result, "proc_result_delivered");
+    check(!p.running(), "proc_done_after_poll");
+#else
+    // Review I2: Kinder ohne Konsolenfenster (CREATE_NO_WINDOW), Exit-Code bleibt echt.
+    SetupProcess p;
+    check(p.start({"cmd", "/c", "exit 7"}, ".", "", false), "proc_start");
+    p.wait();
+    check(p.exit_code() == 7, "proc_exit_code_kept");
+#endif
+}
+
 int main() {
     events_tests();
+    process_tests();
     logic_tests();
     files_tests();
     if (failures == 0) std::printf("alle Prüfungen bestanden\n");

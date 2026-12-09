@@ -1,6 +1,11 @@
 // setup_process.cpp – siehe setup_process.h.
 #include "setup_process.h"
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
 SetupProcess::~SetupProcess() {
     if (running_) {
         stop();
@@ -29,6 +34,11 @@ bool SetupProcess::start(const std::vector<std::string>& args, const std::string
                           stdin_pipe ? SDL_PROCESS_STDIO_APP : SDL_PROCESS_STDIO_NULL);
     SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_APP);
     SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_TO_STDOUT_BOOLEAN, true);
+#ifdef _WIN32
+    // Der Launcher hat keine Konsole: ohne CREATE_NO_WINDOW (SDL: „background“)
+    // öffnete jedes Python-Kind ein eigenes Konsolenfenster.
+    SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, true);
+#endif
     proc_ = SDL_CreateProcessWithProperties(props);
     SDL_DestroyProperties(props);
     SDL_DestroyEnvironment(env);
@@ -36,6 +46,12 @@ bool SetupProcess::start(const std::vector<std::string>& args, const std::string
         start_error_ = std::string(args[0]) + " lässt sich nicht starten: " + SDL_GetError();
         return false;
     }
+#ifdef _WIN32
+    // SDL meldet bei „background“ immer Exit 0; den echten Code liefert ein
+    // eigenes Handle (solange SDL seins hält, bleibt die PID gültig).
+    const DWORD pid = (DWORD)SDL_GetNumberProperty(SDL_GetProcessProperties(proc_), SDL_PROP_PROCESS_PID_NUMBER, 0);
+    win_handle_ = pid ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) : nullptr;
+#endif
     input_ = stdin_pipe ? SDL_GetProcessInput(proc_) : nullptr;
     log_path_ = log_path;
     if (!log_path_.empty()) {
@@ -81,12 +97,24 @@ void SetupProcess::reader() {
     if (!buf.empty()) handle_line(buf);
     int code = -1;
     SDL_WaitProcess(proc_, true, &code);
+#ifdef _WIN32
+    DWORD rc;
+    if (win_handle_ && GetExitCodeProcess((HANDLE)win_handle_, &rc)) code = (int)rc;
+    if (win_handle_) CloseHandle((HANDLE)win_handle_);
+    win_handle_ = nullptr;
+#endif
     if (log) SDL_CloseIO(log);
     {
         std::lock_guard<std::mutex> lock(mutex_);
         process_exit_ = code;
     }
     running_ = false;
+}
+
+bool SetupProcess::running() const {
+    if (running_) return true;
+    std::lock_guard<std::mutex> lock(mutex_);
+    return !pending_.empty();
 }
 
 std::vector<SetupEvent> SetupProcess::poll() {

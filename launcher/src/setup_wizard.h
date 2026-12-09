@@ -37,6 +37,7 @@ struct WizardDisc {
     int stage = 0;            // 0 frei, 1 prüft gegen dieses Spiel, 2 gegen das andere
     int exit_this = -1;
     bool verified = false;
+    std::string error;        // Meldung von verify-disc bei CheckFailed
 };
 
 struct WizardGameProgress {
@@ -66,6 +67,7 @@ struct Wizard {
     // Werkzeuge
     std::unique_ptr<SetupProcess> tools_proc, fetch_proc;
     bool tools_checked = false;
+    std::string tools_error;  // Meldung, wenn die Prüfung selbst scheiterte
     int tools_code = -1;
     std::vector<SetupEvent> missing;
     long long fetch_done = 0, fetch_total = 0;

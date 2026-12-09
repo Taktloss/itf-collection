@@ -113,9 +113,10 @@ void start_verify(Wizard& w, int i, int stage) {
     const CollectionGame& g = stage == 1 ? kGames[i] : *other_game(i);
     d.proc = std::make_unique<SetupProcess>();
     if (!d.proc->start(verify_disc_cmd(w.python, w.ctx.root, g.id, d.path, false), w.ctx.root, "", false)) {
+        d.error = d.proc->error();
         d.proc.reset();
         d.stage = 0;
-        d.status = DiscStatus::Unknown;
+        d.status = DiscStatus::CheckFailed;
         return;
     }
     d.stage = stage;
@@ -130,12 +131,16 @@ void set_disc(Wizard& w, int i, const std::string& path) {
     d.stage = 0;
     d.exit_this = -1;
     d.verified = false;
+    d.error.clear();
     if (path.empty()) {
         d.status = DiscStatus::Empty;
     } else if (!path_is_file(path)) {
         d.status = DiscStatus::Missing;
+    } else if (disc_check_deferred(path)) {
+        d.status = DiscStatus::Deferred;  // libchdr fehlt evtl. noch, Prüfung im Codegen
     } else if (w.python.empty()) {
-        d.status = DiscStatus::Unknown;  // ohne Python keine Prüfung möglich
+        d.status = DiscStatus::CheckFailed;
+        d.error = "Python nicht gefunden";
     } else {
         d.status = DiscStatus::Checking;
         start_verify(w, i, 1);
@@ -151,10 +156,14 @@ void update_discs(Wizard& w) {
         if (d.proc->running()) continue;
         d.proc->wait();
         const int code = d.proc->exit_code();
+        if (d.stage == 1 && code != 0) {
+            d.error = d.proc->summary().error;
+            if (d.error.empty()) d.error = "Exit " + std::to_string(code);
+        }
         d.proc.reset();
         if (d.stage == 1) {
             d.exit_this = code;
-            if (code != 0 && other_game(i)) {
+            if (code == kExitVerify && other_game(i)) {
                 start_verify(w, i, 2);
                 continue;
             }
@@ -171,20 +180,27 @@ bool discs_ready(const Wizard& w) {
     for (const auto& d : w.discs) {
         switch (d.status) {
         case DiscStatus::Empty: break;
-        case DiscStatus::Ok: usable++; break;
+        case DiscStatus::Ok:
+        case DiscStatus::Deferred: usable++; break;
         case DiscStatus::Unknown:
             if (!d.try_anyway) return false;
             usable++;
             break;
-        default: return false;  // prüft noch, fehlt, falsches Spiel
+        default: return false;  // prüft noch, fehlt, falsches Spiel, Prüfung gescheitert
         }
     }
     return usable > 0;
 }
 
+// Geht diese Disc in den Build? (Unknown nur mit „Trotzdem versuchen“)
+bool disc_used(const WizardDisc& d) {
+    return d.status == DiscStatus::Ok || d.status == DiscStatus::Deferred ||
+           (d.status == DiscStatus::Unknown && d.try_anyway);
+}
+
 int disc_count(const Wizard& w) {
     int n = 0;
-    for (const auto& d : w.discs) n += d.status == DiscStatus::Ok || d.status == DiscStatus::Unknown;
+    for (const auto& d : w.discs) n += disc_used(d);
     return n;
 }
 
@@ -194,6 +210,7 @@ void start_tools_check(Wizard& w) {
     w.missing.clear();
     w.tools_checked = false;
     w.tools_code = -1;
+    w.tools_error.clear();
     w.tools_proc = std::make_unique<SetupProcess>();
     if (!w.tools_proc->start(tools_check_cmd(w.python, w.ctx.root), w.ctx.root, "", false)) w.tools_proc.reset();
 }
@@ -219,6 +236,10 @@ void update_tools(Wizard& w) {
         if (!w.tools_proc->running()) {
             w.tools_proc->wait();
             w.tools_code = w.tools_proc->exit_code();
+            if (tools_check_failed(w.tools_code, w.missing)) {
+                w.tools_error = w.tools_proc->summary().error;
+                if (w.tools_error.empty()) w.tools_error = "keine Ausgabe";
+            }
             w.tools_proc.reset();
             w.tools_checked = true;
             update_root_check(w);
@@ -249,7 +270,7 @@ void start_build(Wizard& w) {
     BuildRequest r;
     for (int i = 0; i < kGameCount; i++) {
         const WizardDisc& d = w.discs[i];
-        if (d.status == DiscStatus::Ok || d.status == DiscStatus::Unknown) r.discs[kGames[i].id] = d.path;
+        if (disc_used(d)) r.discs[kGames[i].id] = d.path;
         // build_all kennt --skip-hash-check nur für alle Discs zusammen.
         if (d.status == DiscStatus::Unknown && d.try_anyway) r.skip_hash = true;
         w.progress[i] = {};
@@ -402,10 +423,13 @@ void page_discs(Wizard& w, ImFont* title) {
         if (!text.empty()) {
             ImGui::SameLine();
             const ImVec4 color = d.status == DiscStatus::Ok ? kGreen
-                                 : d.status == DiscStatus::Unknown || d.status == DiscStatus::Checking ? kYellow
+                                 : d.status == DiscStatus::Unknown || d.status == DiscStatus::Checking ||
+                                           d.status == DiscStatus::Deferred
+                                       ? kYellow
                                                                                                        : kRed;
             ImGui::TextColored(color, "%s", text.c_str());
         }
+        if (d.status == DiscStatus::CheckFailed && !d.error.empty()) ImGui::TextWrapped("%s", d.error.c_str());
         if (d.status == DiscStatus::Unknown) {
             ImGui::SameLine();
             ImGui::Checkbox("Trotzdem versuchen", &d.try_anyway);
@@ -490,6 +514,10 @@ void page_tools(Wizard& w, ImFont* title) {
     if (!w.tools_checked) {
         ImGui::TextColored(kRed, "Die Werkzeugprüfung ließ sich nicht starten.");
         blocked = true;
+    } else if (!w.tools_error.empty()) {
+        ImGui::TextColored(kRed, "Werkzeugprüfung fehlgeschlagen (Exit %d):", w.tools_code);
+        ImGui::TextWrapped("%s", w.tools_error.c_str());
+        blocked = true;
     } else if (w.missing.empty() || (!blocked && w.tools_code == 0)) {
         ImGui::TextColored(kGreen, "Alle Werkzeuge sind da.");
     } else if (blocked && !kWindows) {
@@ -531,7 +559,7 @@ const char* phase_label(const std::string& p) {
 void page_build(Wizard& w, ImFont* title) {
     page_header(title, "Bauen", 4);
     for (int i = 0; i < kGameCount; i++) {
-        if (w.discs[i].status != DiscStatus::Ok && w.discs[i].status != DiscStatus::Unknown) continue;
+        if (!disc_used(w.discs[i])) continue;
         const WizardGameProgress& p = w.progress[i];
         ImGui::Text("%s", kGames[i].title);
         char overlay[96];
