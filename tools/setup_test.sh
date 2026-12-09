@@ -7,22 +7,26 @@
 # Ordner mit Umlaut Exit 1 mit Hinweis (psxrecomp kann dort nicht bauen,
 # docs/NOTES.md), echte Disc(s) Exit 0 mit Installation unter play/games/<id>/.
 #
-# Aufruf: tools/setup_test.sh --itf1996 <cue> [--itf2000 <cue>] [--dir <ordner>] [--keep]
+# Mit --from-zip <zip> kommt der frische Baum samt Launcher aus einem
+# Release-ZIP (tools/make_release.py) statt aus den eingecheckten Dateien.
+#
+# Aufruf: tools/setup_test.sh --itf1996 <cue> [--itf2000 <cue>] [--dir <ordner>] [--keep] [--from-zip <zip>]
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-D1="" D2="" BASE="" KEEP=0
+D1="" D2="" BASE="" KEEP=0 ZIP=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --itf1996) D1="$2"; shift 2 ;;
         --itf2000) D2="$2"; shift 2 ;;
         --dir) BASE="$2"; shift 2 ;;
         --keep) KEEP=1; shift ;;
+        --from-zip) ZIP="$(realpath "$2")"; shift 2 ;;
         *) echo "unbekannte Option $1" >&2; exit 2 ;;
     esac
 done
 [[ -n "$D1" ]] || { echo "Aufruf: $0 --itf1996 <cue> [--itf2000 <cue>] [--dir <ordner>] [--keep]" >&2; exit 2; }
 LAUNCHER="$ROOT/launcher/build-dev/itf-collection"
-[[ -x "$LAUNCHER" ]] || { echo "Launcher fehlt: $LAUNCHER" >&2; exit 1; }
+[[ -n "$ZIP" || -x "$LAUNCHER" ]] || { echo "Launcher fehlt: $LAUNCHER" >&2; exit 1; }
 
 BASE="${BASE:-$(mktemp -d)}"
 FRESH="$BASE/ITF Test & Co"
@@ -30,10 +34,19 @@ rm -rf "$FRESH"
 mkdir -p "$FRESH/launcher/build-dev"
 [[ $KEEP == 1 ]] || trap 'rm -rf "$FRESH"' EXIT
 echo "== frischer Baum: $FRESH"
-(cd "$ROOT" && git ls-files --recurse-submodules -z | tar --null --ignore-failed-read -T - -cf - 2>/dev/null) | tar -xf - -C "$FRESH"
-cp "$LAUNCHER" "$FRESH/launcher/build-dev/"
-cp -r "$ROOT/launcher/build-dev/fonts" "$FRESH/launcher/build-dev/"
-L="$FRESH/launcher/build-dev/itf-collection"
+if [[ -n "$ZIP" ]]; then
+    rm -rf "$FRESH" "$BASE/.zip"
+    unzip -q "$ZIP" -d "$BASE/.zip"
+    mv "$BASE/.zip"/ITF-Collection-* "$FRESH"
+    rmdir "$BASE/.zip"
+    REL=itf-collection
+else
+    (cd "$ROOT" && git ls-files --recurse-submodules -z | tar --null --ignore-failed-read -T - -cf - 2>/dev/null) | tar -xf - -C "$FRESH"
+    cp "$LAUNCHER" "$FRESH/launcher/build-dev/"
+    cp -r "$ROOT/launcher/build-dev/fonts" "$FRESH/launcher/build-dev/"
+    REL=launcher/build-dev/itf-collection
+fi
+L="$FRESH/$REL"
 
 expect() {  # expect <exit> <beschreibung> <args...>
     local want="$1" what="$2"; shift 2
@@ -59,7 +72,7 @@ startpage "Assistent: Seite Werkzeuge" seite1 --setup-page 1 --shot-delay 3000
 
 expect 2 "ohne Disc"
 mv "$FRESH" "$BASE/ITF Prüfung"
-rc=0; "$BASE/ITF Prüfung/launcher/build-dev/itf-collection" --setup --itf1996 "$D1" > "$BASE/setup-umlaut.log" 2>&1 || rc=$?
+rc=0; "$BASE/ITF Prüfung/$REL" --setup --itf1996 "$D1" > "$BASE/setup-umlaut.log" 2>&1 || rc=$?
 mv "$BASE/ITF Prüfung" "$FRESH"
 if [[ $rc != 1 ]] || ! grep -q "Umlaute" "$BASE/setup-umlaut.log"; then
     echo "FEHLER: Ordner mit Umlaut: Exit $rc"; cat "$BASE/setup-umlaut.log"; exit 1
