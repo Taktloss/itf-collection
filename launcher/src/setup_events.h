@@ -1,6 +1,6 @@
 // setup_events.h – liest die JSON-Zeilen der Setup-Programme.
 //
-// Der Assistent startet tools/itf_tools.py, psxrecomp_cli.py verify-disc und
+// Der Assistent startet tools/itf_tools.py, tools/itf_android.py, psxrecomp_cli.py verify-disc und
 // tools/build_all.py --json-progress. Alle drei schreiben je Ereignis eine
 // JSON-Zeile auf stdout ({"event": ...}); die letzte ist "result".
 // Feldnamen: tools/build_progress.py, tools/itf_tools.py,
@@ -20,6 +20,9 @@ struct SetupEvent {
     std::string url, sha256;    // Missing: Download (leer = keiner)
     long long size = 0;         // Missing: Größe in Bytes, 0 = unbekannt
     std::vector<std::string> games;  // Result von build_all: gebaute Spiele
+    // tools/itf_android.py: Name des Ereignisses bei Other (license, device,
+    // hint, skip, apk) und dessen Felder.
+    std::string type, serial, state, path, sha1, reason;
 };
 
 // Keine JSON-Zeile (z. B. Ninja-Ausgabe) -> Invalid, message = Zeile.

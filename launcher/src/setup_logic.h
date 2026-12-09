@@ -35,6 +35,11 @@ std::vector<std::string> verify_disc_cmd(const std::vector<std::string>& py, con
                                          bool skip_hash);
 std::vector<std::string> tools_check_cmd(const std::vector<std::string>& py, const std::string& root);
 std::vector<std::string> fetch_toolchain_cmd(const std::vector<std::string>& py, const std::string& root);
+// tools/itf_android.py <args...> (Android-APK aus dem PC-Setup, nur Linux).
+std::vector<std::string> android_cmd(const std::vector<std::string>& py, const std::string& root,
+                                     const std::vector<std::string>& args);
+// Mindestens ein Spiel am PC eingerichtet (play/games/<id>/disc.cfg)?
+bool android_games_ready(const std::string& root);
 
 struct BuildRequest {
     std::map<std::string, std::string> discs;  // Spiel-ID -> Disc; fehlt = nicht bauen

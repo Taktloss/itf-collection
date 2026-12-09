@@ -33,6 +33,17 @@ static void events_tests() {
     check(e.kind == EventKind::Error && e.code == 3 &&
           e.message == u8"Prüfsumme stimmt nicht – Fehler", "events_utf8");
 
+    e = parse_event(R"({"event":"license","id":"android-sdk-license","text":"Terms","sha1":"abc"})");
+    check(e.kind == EventKind::Other && e.type == "license" && e.message == "Terms" && e.sha1 == "abc",
+          "events_license");
+    e = parse_event(R"({"event":"device","serial":"7ed5","state":"unauthorized","hint":"Am Handy"})");
+    check(e.type == "device" && e.serial == "7ed5" && e.state == "unauthorized" && e.hint == "Am Handy",
+          "events_device");
+    e = parse_event(R"({"event":"apk","path":"/a b/ITF-Collection.apk"})");
+    check(e.type == "apk" && e.path == "/a b/ITF-Collection.apk", "events_apk");
+    e = parse_event(R"({"event":"skip","id":"itf2000","reason":"Disc fehlt"})");
+    check(e.type == "skip" && e.id == "itf2000" && e.reason == "Disc fehlt", "events_skip");
+
     e = parse_event(R"({"event":"log","text":"[3/9] cc x.c"})");
     check(e.kind == EventKind::Log && e.message == "[3/9] cc x.c", "events_log_text");
 
@@ -93,6 +104,20 @@ static bool same_dir(const std::string& a, const std::string& b) {
 }
 
 static void logic_tests() {
+    {
+        namespace fs = std::filesystem;
+        const fs::path r = fs::temp_directory_path() / "itf_android_games";
+        fs::remove_all(r);
+        fs::create_directories(r / "play/games/itf2000");
+        check(!android_games_ready(r.u8string()), "android_games_none");
+        std::ofstream(r / "play/games/itf2000/disc.cfg") << "/x.cue\n";
+        check(android_games_ready(r.u8string()), "android_games_one");
+        fs::remove_all(r);
+        const auto c = android_cmd({"python3"}, "/r", {"fetch", "android"});
+        check(c == std::vector<std::string>{"python3", "/r/tools/itf_android.py", "fetch", "android"},
+              "android_cmd");
+    }
+
     const std::vector<std::string> py = {"/usr/bin/python3"};
     const std::string disc = "/x/International Track & Field (Europe).cue";
     BuildRequest r;

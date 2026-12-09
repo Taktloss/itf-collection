@@ -29,6 +29,9 @@
 //   --shot-delay <ms> Bildschirmfoto erst nach ms Millisekunden (Standard: Bild 5)
 //   --setup        Setup ohne Oberfläche (setup_headless.h): Discs prüfen,
 //                  bauen, nach <projekt>/play installieren. Danach beenden.
+//   --setup-android  Android-APK der eingerichteten Spiele ohne Oberfläche
+//                  (nur Linux, setup_headless.h), mit --allow-download und
+//                  --accept-android-license. Danach beenden.
 //   -- <args...>   alles danach wird an das Spiel durchgereicht, {id} wird
 //                  durch die Spiel-ID ersetzt (Tests)
 #include "games.h"
@@ -79,7 +82,7 @@ struct Options {
     std::string config_dir;
     bool hidden = false;
     bool quit_after_game = false;
-    bool setup = false;
+    bool setup = false, setup_android = false;
     int setup_page = -1;
     int shot_delay = 0;
     HeadlessOptions headless;
@@ -225,6 +228,8 @@ Options parse_args(int argc, char** argv) {
         else if (a == "--hidden") o.hidden = true;
         else if (a == "--quit-after-game") o.quit_after_game = true;
         else if (a == "--setup") o.setup = true;
+        else if (a == "--setup-android") o.setup_android = true;
+        else if (a == "--accept-android-license") o.headless.accept_android_license = true;
         else if (a == "--shot-delay") {
             std::string n;
             next(n);
@@ -354,6 +359,10 @@ void attach_parent_console() {
 
 int main(int argc, char** argv) {
     Options opt = parse_args(argc, argv);
+    if (opt.setup_android) {
+        const char* base = SDL_GetBasePath();
+        return run_setup_android_headless(opt.headless, base ? base : "./");
+    }
     if (opt.setup) {
         attach_parent_console();
         if (opt.headless.build_type != "release" && opt.headless.build_type != "dev")

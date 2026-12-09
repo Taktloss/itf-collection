@@ -235,3 +235,136 @@ int run_setup_headless(const HeadlessOptions& o, const std::string& exe_dir) {
     else std::fprintf(stderr, "== Setup fehlgeschlagen (Exit %d), Log: %s\n", code, log.c_str());
     return code;
 }
+
+int run_setup_android_headless(const HeadlessOptions& o, const std::string& exe_dir) {
+    for (const auto& e : o.errors) std::fprintf(stderr, "Fehler: %s\n", e.c_str());
+    if (!o.errors.empty()) return 2;
+    if (!o.discs.empty()) {
+        std::fprintf(stderr, "Fehler: --setup-android nimmt die Discs aus dem PC-Setup, keine --itf1996/--itf2000\n");
+        return 2;
+    }
+    if (kWindows) {
+        std::fprintf(stderr, "Fehler: die Android-APK lässt sich nur unter Linux bauen\n");
+        return 2;
+    }
+    const std::string root = find_project_root(exe_dir, o.project_root);
+    if (root.empty()) {
+        std::fprintf(stderr, "Fehler: Projektordner nicht gefunden (tools/build_all.py)\n");
+        return 2;
+    }
+    if (!android_games_ready(root)) {
+        std::fprintf(stderr, "Fehler: noch kein Spiel eingerichtet. Erst das PC-Setup (--setup) ausführen.\n");
+        return 1;
+    }
+    const auto py = find_python(root);
+    if (py.empty()) {
+        std::fprintf(stderr, "Fehler: Python 3 nicht gefunden (bitte python3 installieren)\n");
+        return 1;
+    }
+    std::printf("== Projektordner: %s\n", root.c_str());
+    // stdin_pipe nur beim Bauen: build_all beendet sich mit --stop-on-stdin-eof,
+    // sobald stdin zu ist.
+    auto android = [&](const std::vector<std::string>& args, auto on_event, bool stdin_pipe = false,
+                       const std::string& log = "") {
+        std::string error;
+        const int code = run_to_end(android_cmd(py, root, args), root, log, stdin_pipe, [&](const SetupEvent& e) {
+            if (e.kind == EventKind::Error && error.empty()) error = e.message;
+            on_event(e);
+        });
+        if (code != 0 && !error.empty())
+            std::fprintf(stderr, "%s%s\n", error.rfind("Fehler", 0) == 0 ? "" : "Fehler: ", error.c_str());
+        return code;
+    };
+
+    // 1. Werkzeuge
+    std::vector<SetupEvent> missing;
+    const int check_code = android({"check"}, [&](const SetupEvent& e) {
+        if (e.kind == EventKind::Missing) missing.push_back(e);
+    });
+    if (tools_check_failed(check_code, missing)) return 1;
+    bool license = false, packages = false, sdl3 = false, blocked = false;
+    for (const auto& m : missing) {
+        if (m.id == "android-license") license = true;
+        else if (m.id == "android-sdk") packages = true;
+        else if (m.id == "sdl3-source") sdl3 = true;
+        else blocked = true;
+        if (m.id != "android-license")
+            std::fprintf(stderr, "Fehlt: %s\n  %s\n", m.name.c_str(), m.hint.c_str());
+    }
+    if (blocked) return 1;
+    if ((packages || sdl3) && !o.allow_download) {
+        std::fprintf(stderr, "  mit --allow-download laden\n");
+        return 1;
+    }
+    if (license) {
+        std::string text, sha1;
+        if (android({"license"}, [&](const SetupEvent& e) {
+                if (e.type == "license") text = e.message, sha1 = e.sha1;
+            }) != 0)
+            return 1;
+        if (!o.accept_android_license) {
+            std::printf("%s\n\n", text.c_str());
+            std::fprintf(stderr, "Die Android-SDK-Lizenz oben ist noch nicht angenommen. Mit "
+                                 "--accept-android-license annehmen und die Pakete laden.\n");
+            return 1;
+        }
+        if (android({"accept-license", "--sha1", sha1}, [](const SetupEvent&) {}) != 0) return 1;
+        std::printf("== Android-SDK-Lizenz angenommen\n");
+    }
+    if (packages) {
+        std::printf("== Android-Werkzeuge werden geladen\n");
+        std::string current;
+        PercentPrinter percent;
+        if (android({"fetch", "android"}, [&](const SetupEvent& e) {
+                if (e.kind != EventKind::Progress) return;
+                if (e.id != current) {
+                    current = e.id;
+                    percent = PercentPrinter();
+                    std::printf("%s\n", current.c_str());
+                }
+                percent(e.done, e.total);
+                std::fflush(stdout);
+            }) != 0)
+            return 1;
+    }
+    if (sdl3) {
+        std::printf("== SDL3-Quelle wird geladen\n");
+        PercentPrinter percent;
+        if (android({"fetch", "sdl3"}, [&](const SetupEvent& e) {
+                if (e.kind == EventKind::Progress) percent(e.done, e.total);
+            }) != 0)
+            return 1;
+    }
+
+    // 2. Bauen
+    std::vector<std::string> args = {"build"};
+    if (o.jobs > 0) args.insert(args.end(), {"--jobs", std::to_string(o.jobs)});
+    if (o.skip_hash) args.push_back("--skip-hash-check");
+    std::string apk;
+    Uint64 last_tick = 0;
+    std::error_code ec;
+    std::filesystem::create_directories(std::filesystem::u8path(root + "/play/android"), ec);
+    const std::string log = root + "/play/android/build.log";
+    std::printf("== Android-APK wird gebaut (nur arm64-v8a, Log: %s)\n", log.c_str());
+    const int code = android(args, [&](const SetupEvent& e) {
+        if (e.type == "skip") std::printf("%s: übersprungen (%s)\n", e.id.c_str(), e.reason.c_str());
+        else if (e.type == "apk") apk = e.path;
+        else if (e.kind == EventKind::Phase) std::printf("%s: %s\n", e.game.c_str(), e.phase.c_str());
+        else if (e.kind == EventKind::Progress && e.total > 0 && SDL_GetTicks() - last_tick > 2000) {
+            last_tick = SDL_GetTicks();
+            std::printf("%s: %s %d/%d\n", e.game.c_str(), e.phase.c_str(), e.done, e.total);
+        }
+        std::fflush(stdout);
+    }, true, log);
+    if (code != 0) {
+        if (code == 3) std::fprintf(stderr, "  Disc passt nicht; ein eigener Dump geht mit --skip-hash-check\n");
+        std::fprintf(stderr, "== Android-APK fehlgeschlagen (Exit %d), Log: %s\n", code, log.c_str());
+        return code;
+    }
+    std::printf("== APK fertig: %s\n"
+                "Aufs Handy: die APK kopieren, dort Installation aus unbekannten Quellen erlauben und die Datei "
+                "antippen. Die Disc-Datei(en) ebenfalls aufs Handy kopieren; die App fragt beim ersten Start "
+                "danach (.chd spart Platz).\n",
+                apk.c_str());
+    return 0;
+}

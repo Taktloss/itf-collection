@@ -98,6 +98,21 @@ std::vector<std::string> tools_check_cmd(const std::vector<std::string>& py, con
     return c;
 }
 
+std::vector<std::string> android_cmd(const std::vector<std::string>& py, const std::string& root,
+                                     const std::vector<std::string>& args) {
+    std::vector<std::string> c = py;
+    c.push_back(root + "/tools/itf_android.py");
+    c.insert(c.end(), args.begin(), args.end());
+    return c;
+}
+
+bool android_games_ready(const std::string& root) {
+    std::error_code ec;
+    for (int i = 0; i < kGameCount; i++)
+        if (fs::is_regular_file(fs::u8path(root) / "play" / "games" / kGames[i].id / "disc.cfg", ec)) return true;
+    return false;
+}
+
 std::vector<std::string> fetch_toolchain_cmd(const std::vector<std::string>& py, const std::string& root) {
     std::vector<std::string> c = py;
     c.insert(c.end(), {root + "/tools/itf_tools.py", "fetch", "toolchain"});

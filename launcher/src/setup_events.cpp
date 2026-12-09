@@ -56,6 +56,12 @@ SetupEvent parse_event(const std::string& line) {
         e.sha256 = str(dl, "sha256");
         e.size = dl["size"].is_number() ? (long long)dl["size"].number_value() : 0;
     }
+    e.type = kind;
+    e.serial = str(j, "serial");
+    e.state = str(j, "state");
+    e.path = str(j, "path");
+    e.sha1 = str(j, "sha1");
+    e.reason = str(j, "reason");
     for (const auto& g : j["games"].array_items())
         if (g.is_string()) e.games.push_back(g.string_value());
     return e;

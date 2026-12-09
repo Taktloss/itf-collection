@@ -489,7 +489,7 @@ def build_apk(root: Path, jobs: int, emit: Callable[[dict], None], env: Mapping[
         except ValueError:
             obj = None
         if not isinstance(obj, dict):
-            emit({"event": "log", "line": line})
+            emit({"event": "log", "text": line})
         elif obj.get("event") != "result":
             emit(obj)
     code = proc.wait()

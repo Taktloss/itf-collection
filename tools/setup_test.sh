@@ -10,10 +10,15 @@
 # Mit --from-zip <zip> kommt der frische Baum samt Launcher aus einem
 # Release-ZIP (tools/make_release.py) statt aus den eingecheckten Dateien.
 #
-# Aufruf: tools/setup_test.sh --itf1996 <cue> [--itf2000 <cue>] [--dir <ordner>] [--keep] [--from-zip <zip>]
+# Mit --android folgt danach itf-collection --setup-android mit dem
+# vorhandenen SDK (ANDROID_HOME oder ~/Android/Sdk, keine Lizenzannahme):
+# Exit 0, signierte APK unter play/android/, zweiter Lauf mit gleichem
+# Zertifikat; vorher ohne eingerichtete Spiele Exit 1.
+#
+# Aufruf: tools/setup_test.sh --itf1996 <cue> [--itf2000 <cue>] [--dir <ordner>] [--keep] [--from-zip <zip>] [--android]
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-D1="" D2="" BASE="" KEEP=0 ZIP=""
+D1="" D2="" BASE="" KEEP=0 ZIP="" ANDROID=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --itf1996) D1="$2"; shift 2 ;;
@@ -21,6 +26,7 @@ while [[ $# -gt 0 ]]; do
         --dir) BASE="$2"; shift 2 ;;
         --keep) KEEP=1; shift ;;
         --from-zip) ZIP="$(realpath "$2")"; shift 2 ;;
+        --android) ANDROID=1; shift ;;
         *) echo "unbekannte Option $1" >&2; exit 2 ;;
     esac
 done
@@ -70,6 +76,12 @@ startpage "Startseite: Assistent" leer
 # Reihenfolge Willkommen → Werkzeuge → Discs (DECISIONS 2026-12-09): Seite 1 = Werkzeuge.
 startpage "Assistent: Seite Werkzeuge" seite1 --setup-page 1 --shot-delay 3000
 
+if [[ $ANDROID == 1 ]]; then
+    rc=0; "$L" --setup-android > "$BASE/android-leer.log" 2>&1 || rc=$?
+    [[ $rc == 1 ]] && grep -q "PC-Setup" "$BASE/android-leer.log" \
+        || { echo "FEHLER: --setup-android ohne Spiele: Exit $rc"; cat "$BASE/android-leer.log"; exit 1; }
+    echo "ok: --setup-android ohne Spiele (Exit 1)"
+fi
 expect 2 "ohne Disc"
 mv "$FRESH" "$BASE/ITF Prüfung"
 rc=0; "$BASE/ITF Prüfung/$REL" --setup --itf1996 "$D1" > "$BASE/setup-umlaut.log" 2>&1 || rc=$?
@@ -93,4 +105,18 @@ check_game() {  # check_game <id> <exe> <disc>
 check_game itf1996 International_Track___Field "$D1"
 [[ -n "$D2" ]] && check_game itf2000 International_Track___Field_2 "$D2"
 startpage "Startseite: $(( ${#ARGS[@]} / 2 )) Spiel" installiert
+if [[ $ANDROID == 1 ]]; then
+    BT=$(ls -d "${ANDROID_HOME:-$HOME/Android/Sdk}"/build-tools/36.1.0)
+    cert() { "$BT/apksigner" verify --print-certs "$FRESH/play/android/ITF-Collection.apk" 2>/dev/null \
+             | grep "certificate SHA-256" | head -1; }
+    for run in 1 2; do
+        rc=0; "$L" --setup-android --allow-download > "$BASE/android-$run.log" 2>&1 || rc=$?
+        [[ $rc == 0 ]] || { echo "FEHLER: --setup-android Lauf $run: Exit $rc"; tail -30 "$BASE/android-$run.log"; exit 1; }
+        "$BT/apksigner" verify --print-certs "$FRESH/play/android/ITF-Collection.apk" 2>/dev/null \
+            | grep -q "DN: CN=ITF Collection" || { echo "FEHLER: APK nicht mit dem eigenen Schlüssel signiert"; exit 1; }
+        [[ $run == 1 ]] && CERT1=$(cert)
+    done
+    [[ "$(cert)" == "$CERT1" ]] || { echo "FEHLER: zweiter Lauf mit anderem Zertifikat"; exit 1; }
+    echo "ok: --setup-android (APK signiert, Schlüssel bleibt)"
+fi
 echo "== Setup-Test bestanden"
