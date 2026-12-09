@@ -260,3 +260,63 @@ class ToolchainTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StopTest(unittest.TestCase):
+    def test_stdin_eof_stops_children(self):
+        import json
+        import signal
+        import subprocess
+        import sys
+        import time
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "games/itf1996").mkdir(parents=True)
+        (tmp / "games/itf1996/game.toml").write_text("")
+        (tmp / "psxrecomp").mkdir()
+        (tmp / "recomp-ui").mkdir()
+        (tmp / "recomp-ui/recomp_ui.cmake").write_text("")
+        pidfile = tmp / "grandchild.pid"
+        cli = tmp / "fake_cli.py"
+        cli.write_text("import subprocess, sys, time\n"
+                       "c = subprocess.Popen(['sleep', '60'])\n"
+                       f"open(r'{pidfile}', 'w').write(str(c.pid))\n"
+                       "print('codegen laeuft', flush=True)\n"
+                       "time.sleep(60)\n")
+        disc = tmp / "a.cue"
+        disc.write_text("")
+        code = ("import sys; sys.path.insert(0, %r); import build_all; from pathlib import Path; "
+                "sys.exit(build_all.main(sys.argv[1:], root=Path(%r)))" % (str(ROOT / "tools"), str(tmp)))
+        env = dict(os.environ, ITF_BUILD_CLI=str(cli))
+        p = subprocess.Popen([sys.executable, "-c", code, "--itf1996", str(disc), "--no-launcher",
+                              "--json-progress", "--stop-on-stdin-eof"],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
+        try:
+            deadline = time.monotonic() + 20
+            while not pidfile.exists() or not pidfile.read_text():
+                self.assertLess(time.monotonic(), deadline, "Fake-CLI startet nicht")
+                time.sleep(0.1)
+            grandchild = int(pidfile.read_text())
+            start = time.monotonic()
+            p.stdin.close()
+            out, _ = p.communicate(timeout=15)
+            self.assertLess(time.monotonic() - start, 10)
+            self.assertEqual(p.returncode, 1)
+            ev = [json.loads(x) for x in out.splitlines() if x.startswith("{")]
+            self.assertEqual(ev[-1]["event"], "result")
+            self.assertEqual(ev[-1]["code"], 1)
+            self.assertIn("abgebrochen", ev[-2]["message"])
+            time.sleep(0.5)
+            try:
+                os.waitpid(grandchild, os.WNOHANG)
+            except ChildProcessError:
+                pass
+            with self.assertRaises(ProcessLookupError):
+                os.kill(grandchild, 0)
+        finally:
+            if p.poll() is None:
+                p.kill()
+            if pidfile.exists() and pidfile.read_text():
+                try:
+                    os.kill(int(pidfile.read_text()), signal.SIGKILL)
+                except ProcessLookupError:
+                    pass

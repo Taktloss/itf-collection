@@ -36,6 +36,7 @@ Optionen:
                       Standard %LOCALAPPDATA%/retcomm/toolchains/
                       cmake-clang-v1/v1.0.14)
   --json-progress     Fortschritt als eine JSON-Zeile je Ereignis auf stdout
+  --stop-on-stdin-eof Abbrechen, sobald stdin geschlossen wird (für den Assistenten)
   -h, --help          diese Hilfe
 
 Compiler: $CC/$CXX, Standard gcc/g++ (windows-Cross: x86_64-w64-mingw32-*,
@@ -59,6 +60,8 @@ import shutil
 import stat
 import subprocess
 import sys
+import threading
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -91,6 +94,7 @@ class Options:
     launcher_only: bool = False
     install: str = ""
     json_progress: bool = False
+    stop_on_stdin_eof: bool = False
     jobs: int = 0
     toolchain: str = ""
     no_launcher: bool = False
@@ -131,6 +135,8 @@ def parse_args(argv: list[str]) -> Options:
             o.install = value(a)
         elif a == "--json-progress":
             o.json_progress = True
+        elif a == "--stop-on-stdin-eof":
+            o.stop_on_stdin_eof = True
         elif a == "--jobs":
             v = value(a)
             if not v.isdigit() or int(v) < 1:
@@ -326,24 +332,82 @@ def echo(text: str) -> None:
     print(text, flush=True)
 
 
+# Abbruch von außen (--stop-on-stdin-eof): der Lese-Thread setzt _stop und
+# beendet den laufenden Kindprozess samt seiner Kinder. Signale taugen dafür
+# nicht, weil sie unter Windows ein blockiertes Lesen nicht unterbrechen.
+_stop = threading.Event()
+_lock = threading.Lock()
+_current: subprocess.Popen | None = None
+
+
+def kill_tree(p: subprocess.Popen) -> None:
+    """Beendet p und alle seine Kinder (eigene Prozessgruppe, siehe run)."""
+    if p.poll() is not None:
+        return
+    if HOST_IS_WINDOWS:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        import signal
+        try:
+            os.killpg(p.pid, signal.SIGTERM)
+            for _ in range(50):
+                if p.poll() is not None:
+                    break
+                time.sleep(0.1)
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+
+def stop_on_stdin_eof(stream) -> None:
+    """Liest stream bis EOF (Assistent schließt die Leitung) und bricht dann ab."""
+    def watch() -> None:
+        try:
+            while stream.read(4096):
+                pass
+        except (OSError, ValueError):
+            pass
+        _stop.set()
+        with _lock:
+            p = _current
+        if p is not None:
+            kill_tree(p)
+    threading.Thread(target=watch, daemon=True).start()
+
+
 def run(cmd: list[str], env: dict | None = None, on_line=None) -> int:
     """Startet ohne Shell und reicht jede Ausgabezeile an on_line weiter."""
+    global _current
     on_line = on_line or (lambda line: echo(line))
+    if _stop.is_set():
+        raise KeyboardInterrupt
+    # Eigene Prozessgruppe, damit ein Abbruch auch Ninja und Compiler erreicht.
+    group = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if HOST_IS_WINDOWS
+             else {"start_new_session": True})
     try:
         p = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                             text=True, encoding="utf-8", errors="replace")
+                             text=True, encoding="utf-8", errors="replace", **group)
     except OSError as e:
         on_line(f"Fehler: {cmd[0]} lässt sich nicht starten ({e})")
         return 127
+    with _lock:
+        _current = p
+    if _stop.is_set():  # Abbruch kam zwischen Prüfung und Start
+        kill_tree(p)
     assert p.stdout is not None
     try:
         for line in p.stdout:
             on_line(line.rstrip("\r\n"))
-        return p.wait()
+        rc = p.wait()
+        if _stop.is_set():
+            raise KeyboardInterrupt
+        return rc
     finally:
-        if p.poll() is None:  # Abbruch (Ausnahme, Strg+C): Kindprozess nicht zurücklassen
-            p.kill()
-            p.wait()
+        with _lock:
+            _current = None
+        kill_tree(p)  # Abbruch (Ausnahme, Strg+C): nichts zurücklassen
+        p.wait()
 
 
 def check(rc: int, what: str, passthrough: bool = False) -> None:
@@ -556,6 +620,8 @@ def main(argv: list[str], root: Path = ROOT) -> int:
     builder = None
     try:
         opts = parse_args(argv)
+        if opts.stop_on_stdin_eof:
+            stop_on_stdin_eof(sys.stdin.buffer if hasattr(sys.stdin, "buffer") else sys.stdin)
         builder = Builder(opts, root)
         progress = builder.p
         builder.run_all()
