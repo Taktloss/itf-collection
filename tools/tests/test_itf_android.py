@@ -127,5 +127,121 @@ class AndroidCheckTest(unittest.TestCase):
         self.assertEqual(sum(p.size for p in ANDROID_PACKAGES.values()), 861905972)
 
 
+def write_zip(path: Path, top: str, files: dict[str, str], extra: list[tuple[str, str]] = (),
+              link: tuple[str, str] | None = None) -> None:
+    """ZIP wie bei Google: eine oberste Ebene, Ausführrechte, optional ein Symlink."""
+    import zipfile
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w") as z:
+        for name, text in files.items():
+            info = zipfile.ZipInfo(f"{top}/{name}")
+            info.external_attr = 0o100755 << 16
+            z.writestr(info, text)
+        for name, text in extra:
+            z.writestr(name, text)
+        if link:
+            info = zipfile.ZipInfo(f"{top}/{link[0]}")
+            info.external_attr = 0o120777 << 16
+            z.writestr(info, link[1])
+
+
+class AndroidFetchTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        self.root = make_root(self.tmp)
+        self.repo = self.tmp / "repo"
+        for p in ANDROID_PACKAGES.values():
+            files = {MARKERS_FOR[p.id]: "x", "README": "r"}
+            link = ("bin/clang", "clang-19") if p.id == "ndk" else None
+            if link:
+                files["bin/clang-19"] = "#!/bin/sh\n"
+            write_zip(self.repo / p.file, f"top-{p.id}", files, link=link)
+        self.env = {"ITF_ANDROID_URL_BASE_OVERRIDE": self.repo.as_uri() + "/", "ITF_ANDROID_SHA_SKIP": "1",
+                    "HOME": str(self.tmp / "home")}
+        self.sdk = self.root / ".tools/android"
+        self.seen: list[str] = []
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def progress(self, pid, done, total):
+        if not self.seen or self.seen[-1] != pid:
+            self.seen.append(pid)
+
+    def test_fetch_places_targets(self):
+        itf_android.fetch_android(self.sdk, self.progress, lambda: False, env=self.env)
+        self.assertTrue(sdk_complete(self.sdk))
+        ndk = self.sdk / "ndk/28.2.13676358"
+        self.assertTrue(os.access(ndk / "build/cmake/android.toolchain.cmake", os.X_OK))
+        self.assertEqual(os.readlink(ndk / "bin/clang"), "clang-19")
+        self.assertFalse((self.root / ".tools/download").exists())
+        self.assertEqual(self.seen, ["platform-tools", "platform", "build-tools", "ndk"])
+
+    def test_fetch_bad_checksum_leaves_nothing(self):
+        env = dict(self.env)
+        del env["ITF_ANDROID_SHA_SKIP"]
+        with self.assertRaisesRegex(itf_android.ToolError, "Prüfsumme"):
+            itf_android.fetch_android(self.sdk, self.progress, lambda: False, env=env)
+        self.assertFalse((self.sdk / "platform-tools").exists())
+        self.assertEqual(list((self.root / ".tools").rglob("*.part")), [])
+        self.assertFalse((self.root / ".tools/download").exists())
+
+    def test_fetch_interrupted_extract_not_complete(self):
+        calls = []
+
+        def cancel():
+            calls.append(1)
+            return len(self.seen) >= 2  # während des zweiten Pakets
+        with self.assertRaisesRegex(itf_android.ToolError, "abgebrochen"):
+            itf_android.fetch_android(self.sdk, self.progress, cancel, env=self.env)
+        self.assertTrue((self.sdk / "platform-tools/adb").is_file())
+        self.assertFalse((self.sdk / "platforms/android-36").exists())
+        self.assertEqual([p for p in self.sdk.rglob("*") if p.name.endswith(".new")], [])
+        self.assertFalse(sdk_complete(self.sdk))
+
+    def test_stale_leftovers_removed(self):
+        (self.sdk / "platforms/android-36.new").mkdir(parents=True)
+        part = self.root / ".tools/download/x.part"
+        part.parent.mkdir(parents=True)
+        part.write_text("alt")
+        itf_android.fetch_android(self.sdk, self.progress, lambda: False, env=self.env)
+        self.assertFalse((self.sdk / "platforms/android-36.new").exists())
+        self.assertFalse(part.exists())
+
+    def test_fetch_skips_present_targets(self):
+        make_sdk(self.sdk, skip="ndk")
+        itf_android.fetch_android(self.sdk, self.progress, lambda: False, env=self.env)
+        self.assertEqual(self.seen, ["ndk"])
+
+    def test_fetch_sdl3_tar(self):
+        import tarfile
+        src = self.tmp / "sdl/SDL3-3.4.10"
+        src.mkdir(parents=True)
+        (src / "CMakeLists.txt").write_text("cmake")
+        with tarfile.open(self.repo / "SDL3-3.4.10.tar.gz", "w:gz") as t:
+            t.add(src, arcname="SDL3-3.4.10")
+        got = itf_android.fetch_sdl3(self.root, lambda d, t: None, env=self.env)
+        self.assertEqual(got, self.root / ".tools/src/SDL3-3.4.10")
+        self.assertTrue((got / "CMakeLists.txt").is_file())
+
+    def test_unsafe_zip_entry_rejected(self):
+        p = ANDROID_PACKAGES["platform-tools"]
+        write_zip(self.repo / p.file, "top", {"adb": "x"}, extra=[("../boese", "x")])
+        with self.assertRaisesRegex(itf_android.ToolError, "unsicher"):
+            itf_android.fetch_android(self.sdk, self.progress, lambda: False, env=self.env)
+        self.assertFalse((self.root / ".tools/boese").exists())
+        self.assertFalse((self.sdk / "boese").exists())
+
+    def test_unsafe_symlink_rejected(self):
+        p = ANDROID_PACKAGES["platform-tools"]
+        write_zip(self.repo / p.file, "top", {"adb": "x"}, link=("lib/x", "../../../../etc/passwd"))
+        with self.assertRaisesRegex(itf_android.ToolError, "unsicher"):
+            itf_android.fetch_android(self.sdk, self.progress, lambda: False, env=self.env)
+
+
+MARKERS_FOR = itf_android.MARKERS
+
+
 if __name__ == "__main__":
     unittest.main()

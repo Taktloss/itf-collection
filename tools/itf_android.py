@@ -8,24 +8,34 @@ sdkmanager), mit fester URL, Größe und Prüfsumme.
 
 Aufruf:
   tools/itf_android.py check
+  tools/itf_android.py fetch android|sdl3
 
 Ausgabe: JSON-Zeilen wie tools/itf_tools.py (missing, error, result).
 Exit-Codes: 0 ok, 1 es fehlt etwas bzw. Fehler, 2 Aufruffehler.
 """
 from __future__ import annotations
 
+import hashlib
+import http.client
 import json
 import os
+import posixpath
 import re
 import shutil
+import stat
 import subprocess
 import sys
+import tarfile
+import time
+import urllib.request
+import zipfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Mapping, TextIO
+from typing import Callable, Mapping, TextIO
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from itf_tools import INSTALL, OS_RELEASE, Missing, ToolError, UsageError, package_manager, sdl3_source  # noqa: E402
+from itf_tools import (CHUNK, INSTALL, OS_RELEASE, PROGRESS_INTERVAL, TIMEOUT, Missing, ToolError,  # noqa: E402
+                       UsageError, _remove, _unsafe_entry, package_manager, sdl3_source)
 
 ROOT = Path(__file__).resolve().parent.parent
 URL_BASE = "https://dl.google.com/android/repository/"
@@ -159,6 +169,186 @@ def check(root: Path, env: Mapping[str, str], *, os_release: Path | None = None)
     return missing
 
 
+# ---- Laden und Entpacken -----------------------------------------------------
+
+class Cancelled(ToolError):
+    pass
+
+
+def _download_hashes(url: str, part: Path, size: int, progress: Callable[[int, int], None],
+                     cancel: Callable[[], bool]) -> tuple[str, str]:
+    """Lädt url nach part; liefert (SHA-1, SHA-256)."""
+    sha1, sha256 = hashlib.sha1(), hashlib.sha256()
+    try:
+        with urllib.request.urlopen(url, timeout=TIMEOUT) as response, open(part, "wb") as out:
+            done, last = 0, 0.0
+            while True:
+                if cancel():
+                    raise Cancelled("Download abgebrochen")
+                chunk = response.read(CHUNK)
+                if not chunk:
+                    break
+                out.write(chunk)
+                sha1.update(chunk)
+                sha256.update(chunk)
+                done += len(chunk)
+                now = time.monotonic()
+                if now - last >= PROGRESS_INTERVAL:
+                    last = now
+                    progress(done, max(size, done))
+            progress(done, max(size, done))
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        reason = getattr(e, "reason", None) or e
+        raise ToolError(f"Download fehlgeschlagen: {reason}") from e
+    return sha1.hexdigest(), sha256.hexdigest()
+
+
+def _strip_top(names: list[str]) -> str:
+    """Gemeinsame oberste Ebene aller Einträge (mit „/“) oder ""."""
+    tops = {n.split("/", 1)[0] for n in names if n}
+    if len(tops) == 1 and all("/" in n for n in names if n):
+        return tops.pop() + "/"
+    return ""
+
+
+def _unsafe_link(rel: str, target: str) -> bool:
+    if target.startswith("/") or "\\" in target:
+        return True
+    joined = posixpath.normpath(posixpath.join(posixpath.dirname(rel), target))
+    return joined == ".." or joined.startswith("../")
+
+
+def _extract_zip(archive: Path, dest: Path, cancel: Callable[[], bool]) -> None:
+    """Entpackt ohne oberste Ebene nach dest, mit Rechten und Symlinks aus dem ZIP."""
+    try:
+        with zipfile.ZipFile(archive) as zf:
+            infos = zf.infolist()
+            for info in infos:
+                if _unsafe_entry(info.filename):
+                    raise ToolError(f"Paket unbrauchbar: unsicherer Pfad im Archiv ({info.filename})")
+            prefix = _strip_top([i.filename for i in infos])
+            dest.mkdir(parents=True)
+            for info in infos:
+                if cancel():
+                    raise Cancelled("Entpacken abgebrochen")
+                rel = info.filename[len(prefix):]
+                if not rel:
+                    continue
+                target = dest / rel
+                mode = info.external_attr >> 16
+                if info.is_dir():
+                    target.mkdir(parents=True, exist_ok=True)
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if stat.S_ISLNK(mode):
+                    link = zf.read(info).decode("utf-8")
+                    if _unsafe_link(rel, link):
+                        raise ToolError(f"Paket unbrauchbar: unsicherer Link im Archiv ({info.filename})")
+                    os.symlink(link, target)
+                    continue
+                with zf.open(info) as src, open(target, "wb") as out:
+                    shutil.copyfileobj(src, out, CHUNK)
+                if mode & 0o777:
+                    os.chmod(target, mode & 0o777)
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, EOFError, NotImplementedError) as e:
+        raise ToolError(f"Paket unbrauchbar: Entpacken fehlgeschlagen ({e})") from e
+    except OSError as e:
+        raise ToolError(f"Entpacken fehlgeschlagen: {e}") from e
+
+
+def package_url(p: Package, env: Mapping[str, str]) -> str:
+    return (env.get("ITF_ANDROID_URL_BASE_OVERRIDE") or URL_BASE) + p.file
+
+
+def _check_hashes(name: str, got: tuple[str, str], sha1: str, sha256: str, env: Mapping[str, str]) -> None:
+    if env.get("ITF_ANDROID_SHA_SKIP") == "1":
+        return  # nur Tests mit eigenen Paketen
+    if (sha1 and got[0] != sha1) or (sha256 and got[1] != sha256):
+        raise ToolError(f"{name}: Prüfsumme passt nicht (Download beschädigt)")
+
+
+def fetch_android(sdk: Path, progress: Callable[[str, int, int], None], cancel: Callable[[], bool],
+                  env: Mapping[str, str] = os.environ) -> None:
+    """Lädt die fehlenden Pakete nach sdk (.tools/android). Ein Ziel gilt erst
+    als vorhanden, wenn es vollständig entpackt und umbenannt ist."""
+    download = sdk.parent / "download"
+    _remove(download)
+    for p in ANDROID_PACKAGES.values():
+        _remove((sdk / p.target).with_name(Path(p.target).name + ".new"))
+    for p in ANDROID_PACKAGES.values():
+        target = sdk / p.target
+        if (target / MARKERS[p.id]).is_file():
+            continue
+        new = target.with_name(target.name + ".new")
+        part = download / (p.file + ".part")
+        progress(p.id, 0, p.size)
+        try:
+            download.mkdir(parents=True, exist_ok=True)
+            got = _download_hashes(package_url(p, env), part, p.size,
+                                   lambda d, t, pid=p.id: progress(pid, d, t), cancel)
+            _check_hashes(p.file, got, p.sha1, p.sha256, env)
+            _extract_zip(part, new, cancel)
+            if not (new / MARKERS[p.id]).is_file():
+                raise ToolError(f"{p.file}: Paket unvollständig ({MARKERS[p.id]} fehlt)")
+            _remove(target)
+            os.rename(new, target)
+        except OSError as e:
+            raise ToolError(f"{p.file}: {e}") from e
+        finally:
+            _remove(part)
+            _remove(new)
+            try:
+                download.rmdir()
+            except OSError:
+                pass
+
+
+def fetch_sdl3(root: Path, progress: Callable[[int, int], None], env: Mapping[str, str] = os.environ) -> Path:
+    """Lädt die SDL3-Quelle laut psxrecomp-Manifest nach .tools/src/<name>."""
+    source = sdl3_source(root)
+    if source is None:
+        raise ToolError("SDL3 fehlt im psxrecomp-Manifest")
+    filename, dl = source
+    dest = sdl3_dir(root, {})
+    if (dest / "CMakeLists.txt").is_file():
+        return dest
+    url = (env["ITF_ANDROID_URL_BASE_OVERRIDE"] + filename) if env.get("ITF_ANDROID_URL_BASE_OVERRIDE") else dl.url
+    download = root / ".tools" / "download"
+    part = download / (filename + ".part")
+    new = dest.with_name(dest.name + ".new")
+    _remove(new)
+    try:
+        download.mkdir(parents=True, exist_ok=True)
+        got = _download_hashes(url, part, dl.size, progress, lambda: False)
+        _check_hashes(filename, got, "", dl.sha256, env)
+        with tarfile.open(part) as t:
+            members = t.getmembers()
+            for m in members:
+                if _unsafe_entry(m.name) or (m.issym() and _unsafe_link(m.name, m.linkname)) or m.islnk():
+                    raise ToolError(f"SDL3-Quelle unbrauchbar: unsicherer Eintrag ({m.name})")
+            prefix = _strip_top([m.name + ("/" if m.isdir() else "") for m in members])
+            new.mkdir(parents=True)
+            for m in members:
+                if not m.name.startswith(prefix.rstrip("/")) or m.name == prefix.rstrip("/"):
+                    continue
+                m.name = m.name[len(prefix):]
+                t.extract(m, new, set_attrs=False)
+        if not (new / "CMakeLists.txt").is_file():
+            raise ToolError("SDL3-Quelle unvollständig (CMakeLists.txt fehlt)")
+        _remove(dest)
+        os.rename(new, dest)
+    except (OSError, tarfile.TarError) as e:
+        raise ToolError(f"SDL3-Quelle: {e}") from e
+    finally:
+        _remove(part)
+        _remove(new)
+        try:
+            download.rmdir()
+        except OSError:
+            pass
+    return dest
+
+
 def main(argv: list[str], root: Path = ROOT, env: Mapping[str, str] | None = None,
          os_release: Path | None = None) -> int:
     if any(a in ("-h", "--help") for a in argv):
@@ -175,7 +365,15 @@ def main(argv: list[str], root: Path = ROOT, env: Mapping[str, str] | None = Non
     try:
         if not argv:
             raise UsageError("Fehler: Befehl fehlt (check)")
-        if argv[0] == "check" and len(argv) == 1:
+        if argv[:2] == ["fetch", "android"] and len(argv) == 2:
+            sdk, own = sdk_dir(root, env)
+            if own:
+                fetch_android(sdk, lambda pid, d, t: emit({"event": "progress", "id": pid, "done": d, "total": t}),
+                              lambda: False, env=env)
+        elif argv[:2] == ["fetch", "sdl3"] and len(argv) == 2:
+            fetch_sdl3(root, lambda d, t: emit({"event": "progress", "id": "sdl3-source", "done": d, "total": t}),
+                       env=env)
+        elif argv[0] == "check" and len(argv) == 1:
             missing = check(root, env, os_release=os_release)
             for m in missing:
                 emit({"event": "missing", **asdict(m)})
