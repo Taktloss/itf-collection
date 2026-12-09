@@ -63,3 +63,8 @@ add_executable(launcher_texture_import_test tests/test_texture_pack_import.cpp
     src/texture_pack_import.cpp src/zip_reader.cpp src/texture_pack_rules.cpp)
 target_include_directories(launcher_texture_import_test PRIVATE src ${RUI_THIRD})
 target_link_libraries(launcher_texture_import_test PRIVATE ZLIB::ZLIB)
+
+# Setup-Assistent: Logik ohne Oberfläche (Ereignisse, Befehle, Dateien).
+set(JSON11_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../psxrecomp/runtime/third_party/json11")
+add_executable(launcher_setup_test tests/test_setup.cpp src/setup_events.cpp ${JSON11_DIR}/json11.cpp)
+target_include_directories(launcher_setup_test PRIVATE src ${JSON11_DIR})
