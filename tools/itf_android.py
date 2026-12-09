@@ -628,6 +628,8 @@ def main(argv: list[str], root: Path = ROOT, env: Mapping[str, str] | None = Non
             accept_license(own_sdk(root), text)  # ein System-SDK hat eigene Vermerke
         elif argv[0] == "check" and len(argv) == 1:
             missing = check(root, env, os_release=os_release)
+            sdk, own = sdk_dir(root, env)
+            emit({"event": "sdk", "path": str(sdk), "own": own})
             for m in missing:
                 emit({"event": "missing", **asdict(m)})
             result["missing"] = len(missing)

@@ -27,6 +27,7 @@ add_executable(itf-collection
     src/setup_process.cpp
     src/setup_headless.cpp
     src/setup_wizard.cpp
+    src/setup_android.cpp
     src/setup_python.cpp
     src/sha256.cpp
     src/setup_download.cpp

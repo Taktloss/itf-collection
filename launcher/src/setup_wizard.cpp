@@ -670,6 +670,11 @@ bool page_done(Wizard& w, ImFont* title) {
         ImGui::TextUnformatted(w.shortcut_message.c_str());
     }
     ImGui::Spacing();
+    if (!kWindows) {
+        ImGui::TextWrapped("Die Spiele auch aufs Android-Handy bringen: eine APK aus denselben Discs bauen.");
+        if (ImGui::Button("Android-APK bauen...")) w.want_android = true;
+        ImGui::Spacing();
+    }
     return ImGui::Button("Zu den Spielen");
 }
 

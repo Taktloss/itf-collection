@@ -105,6 +105,7 @@ check_game() {  # check_game <id> <exe> <disc>
 check_game itf1996 International_Track___Field "$D1"
 [[ -n "$D2" ]] && check_game itf2000 International_Track___Field_2 "$D2"
 startpage "Startseite: $(( ${#ARGS[@]} / 2 )) Spiel" installiert
+startpage "Android: Seite Werkzeuge" android1 --android-page 1 --shot-delay 3000
 if [[ $ANDROID == 1 ]]; then
     BT=$(ls -d "${ANDROID_HOME:-$HOME/Android/Sdk}"/build-tools/36.1.0)
     cert() { "$BT/apksigner" verify --print-certs "$FRESH/play/android/ITF-Collection.apk" 2>/dev/null \

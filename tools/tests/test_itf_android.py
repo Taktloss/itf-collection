@@ -115,6 +115,8 @@ class AndroidCheckTest(unittest.TestCase):
             code = itf_android.main(["check"], root=self.root, env=self.env, os_release=self.release)
         self.assertEqual(code, 0)
         self.assertIn('"event": "result", "code": 0', out.getvalue())
+        sdk_line = json.loads(out.getvalue().splitlines()[0])
+        self.assertEqual(sdk_line, {"event": "sdk", "path": str(self.root / ".tools/android"), "own": True})
 
     def test_system_sdk_needs_no_license(self):
         self.env["ANDROID_HOME"] = str(make_sdk(self.tmp / "sys"))

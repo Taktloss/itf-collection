@@ -61,6 +61,7 @@ struct Wizard {
     int jobs = 0;             // 0 = alle Kerne
     std::string message;      // Meldung der Willkommensseite (Übernahme)
     std::string licenses;     // geladen beim ersten Anzeigen
+    bool want_android = false;  // Fertig-Seite: „Android-APK bauen...“ (setup_android.h)
 
     // Dateidialoge melden sich auf einem anderen Thread.
     std::mutex pick_mutex;

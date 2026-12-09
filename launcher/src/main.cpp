@@ -26,6 +26,8 @@
 //                  setup_logic.h); Spiele dann zuerst unter <projekt>/play/games
 //   --setup-page <n>  Assistent auf Seite n öffnen, Disc-Felder aus der
 //                  Installation, Arbeit der Seite starten (Tests, Bildschirmfotos)
+//   --android-page <n>  Ablauf „Android-APK bauen“ auf Seite n öffnen
+//                  (1 Werkzeuge, 2 Bauen, 3 Aufs Handy; Tests, Bildschirmfotos)
 //   --shot-delay <ms> Bildschirmfoto erst nach ms Millisekunden (Standard: Bild 5)
 //   --setup        Setup ohne Oberfläche (setup_headless.h): Discs prüfen,
 //                  bauen, nach <projekt>/play installieren. Danach beenden.
@@ -36,6 +38,7 @@
 //                  durch die Spiel-ID ersetzt (Tests)
 #include "games.h"
 #include "graphics_presets.h"
+#include "setup_android.h"
 #include "setup_headless.h"
 #include "setup_logic.h"
 #include "setup_wizard.h"
@@ -84,6 +87,7 @@ struct Options {
     bool quit_after_game = false;
     bool setup = false, setup_android = false;
     int setup_page = -1;
+    int android_page = 0;
     int shot_delay = 0;
     HeadlessOptions headless;
     std::vector<std::string> game_args;  // nach "--"
@@ -234,6 +238,10 @@ Options parse_args(int argc, char** argv) {
             std::string n;
             next(n);
             o.shot_delay = SDL_atoi(n.c_str());
+        } else if (a == "--android-page") {
+            std::string n;
+            next(n);
+            o.android_page = SDL_atoi(n.c_str());
         } else if (a == "--setup-page") {
             std::string n;
             next(n);
@@ -443,6 +451,7 @@ int main(int argc, char** argv) {
     texture_refresh(tex, games);
 
     Wizard wizard;
+    AndroidWizard android;
     WizardContext wctx;
     wctx.root = project_root;
     wctx.exe_path = base_dir + "itf-collection" + exe_suffix();
@@ -471,7 +480,11 @@ int main(int argc, char** argv) {
         // einzige Spiel direkt (Phase 7b).
         int ready = 0;
         for (const auto& g : games) ready += g.exe_path.empty() ? 0 : 1;
-        if (ready == 0 || opt.setup_page >= 0) {
+        if (opt.android_page >= 1 && opt.android_page <= 3) {
+            android_open(android, wctx);
+            if (!android.open) SDL_Log("itf-collection: Android: kein Spiel eingerichtet");
+            else if (opt.android_page > 1) android_goto(android, (AndroidStep)(opt.android_page - 1));
+        } else if (ready == 0 || opt.setup_page >= 0) {
             // Ohne Spiel führt der Assistent durch das Setup.
             wizard_open(wizard, wctx, opt.setup_page >= 0);
             if (opt.setup_page >= 0 && opt.setup_page <= (int)WizardStep::Done)
@@ -500,7 +513,12 @@ int main(int argc, char** argv) {
         ImGui::Begin("##main", nullptr,
                      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                          ImGuiWindowFlags_NoSavedSettings);
-        if (wizard.open) {
+        if (android.open) {
+            if (android_draw(android, font_title)) {
+                android_shutdown(android);
+                android.open = false;
+            }
+        } else if (wizard.open) {
             bool any_ready = false;
             for (const auto& g : games) any_ready = any_ready || !g.exe_path.empty();
             bool close = wizard_draw(wizard, font_title);
@@ -509,6 +527,8 @@ int main(int argc, char** argv) {
                 ImGui::Separator();
                 if (ImGui::Button("Zur Startseite")) close = true;
             }
+            const bool to_android = wizard.want_android;
+            if (to_android) close = true;
             if (close) {
                 wizard_shutdown(wizard);
                 wizard.open = false;
@@ -519,6 +539,7 @@ int main(int argc, char** argv) {
                 selected = -1;
                 for (int i = 0; i < (int)games.size(); i++)
                     if (!games[i].exe_path.empty()) { selected = i; break; }
+                if (to_android) android_open(android, wctx);
             }
         } else {  // Startseite mit den Spielen
         ImGui::PushFont(font_title);
@@ -685,6 +706,13 @@ int main(int argc, char** argv) {
             ImGui::BeginDisabled(tex_busy);
             if (ImGui::Button("Spiel hinzufügen / neu bauen...")) wizard_open(wizard, wctx, true);
             ImGui::EndDisabled();
+#ifndef _WIN32
+            // Nur Linux: die APK baut tools/itf_android.py mit Android-NDK.
+            ImGui::SameLine();
+            ImGui::BeginDisabled(tex_busy || !android_games_ready(project_root));
+            if (ImGui::Button("Android-APK bauen...")) android_open(android, wctx);
+            ImGui::EndDisabled();
+#endif
         }
         }  // Startseite
         ImGui::End();
@@ -730,6 +758,7 @@ int main(int argc, char** argv) {
 
     if (tex.worker.joinable()) tex.worker.join();
     wizard_shutdown(wizard);  // laufendes Bauen sauber abbrechen
+    android_shutdown(android);
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();
