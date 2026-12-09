@@ -32,7 +32,7 @@
 | 7 | Spiel 2 | [x] (alle Events nativ, Gerätetest Pad bestanden) |
 | 7b | Collection fertig | [x] (Direktstart, gemeinsame Einstellungen, Collection-Test; Ton/Gamepad beim Wechsel offen) |
 | 8 | Grafikverbesserungen (FSR usw.) | [x] (Spielmenü, FSR/Schärfen, Presets, Widescreen beide Spiele, Texturtausch mit Import; Interpolation zurückgestellt) |
-| 9 | Setup-Assistent | [ ] (in Arbeit: Teil 1 build_all.py und Teil 2 Assistent fertig; Python-Download unter Windows, Release-ZIP, APK offen) |
+| 9 | Setup-Assistent | [ ] (in Arbeit: Teil 1 build_all.py, Teil 2 Assistent, Teil 3 Python-Download und Release-ZIP fertig; APK offen) |
 | 10 | Sonstiges | [ ] |
 
 ### Testumgebung
