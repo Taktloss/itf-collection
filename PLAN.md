@@ -31,7 +31,7 @@
 | 6c | Android | [x] (Xiaomi Pad 6: GLES 3, Touch mit Editor, Gamepad, eigener Schlüssel; Pixel 9 und Emulator-Bildfehler offen, wartet auf OK) |
 | 7 | Spiel 2 | [x] (alle Events nativ, Gerätetest Pad bestanden) |
 | 7b | Collection fertig | [x] (Direktstart, gemeinsame Einstellungen, Collection-Test; Ton/Gamepad beim Wechsel offen) |
-| 8 | Grafikverbesserungen (FSR usw.) | [ ] |
+| 8 | Grafikverbesserungen (FSR usw.) | [x] (Spielmenü, FSR/Schärfen, Presets, Widescreen beide Spiele, Texturtausch mit Import; Interpolation zurückgestellt) |
 | 9 | Setup-Assistent | [ ] |
 | 10 | Sonstiges | [ ] |
 

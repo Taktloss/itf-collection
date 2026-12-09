@@ -539,7 +539,7 @@ Frische Kopie des Linux-Pakets, Spiele mit Testvorlage, disc.cfg und leeren Memo
 - Gefunden: `multitap = false` für ITF 2 steht nur in der Testvorlage (`games/itf2000/tests/settings.toml`), nicht in `games/itf2000/game.toml`. Ohne eigene Einstellung startet ITF 2 mit Multitap (Runtime-Standard), dann geht START im Titelmenü nicht (siehe „Eingabe: Multitap“). Behoben: `games/itf2000/game.toml` hat jetzt `[controller] multitap = false` (Runtime: `multitap_default`; eine eigene settings.toml geht vor). Der Collection-Test `only2` löscht dafür die `multitap`-Zeile aus der Testvorlage. Er besteht, und mit der alten game.toml weichen 115 von 117 Bildern ab. ITF 2 ist damit bis zur Prüfung der Multitap-Emulation ein 2-Spieler-Spiel. Die game.toml wird nur bei einem Build in die Build-Ordner kopiert; für die vorhandenen Builds (Linux, Windows, Android) habe ich sie von Hand kopiert. Das APK auf dem Tablet hat noch die alte.
 - Nicht geprüft: echter Ton beim Wechsel (Tests laufen stumm), Controller-Zuordnung über einen Wechsel hinweg (braucht Gamepad).
 
-## Phase 8 – Grafikverbesserungen (2026-12-08, in Arbeit)
+## Phase 8 – Grafikverbesserungen (2026-12-08 bis 2026-12-09, abgenommen)
 
 ### Spielmenü
 - recomp-ui nimmt das große Spielmenü von sich aus nur bei Spielen mit mehreren Discs (`p_attach`: `default_selection`). `shared/menu/itf_game_menu.c` meldet den recomp-ui-Anbieter beim Programmstart selbst an (`psx_menu_set_provider`), dann gilt die Sperre nicht. Keine Änderung an recomp-ui.
