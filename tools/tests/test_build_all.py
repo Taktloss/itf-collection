@@ -11,7 +11,7 @@ import os  # noqa: E402
 import tempfile  # noqa: E402
 
 from build_all import (  # noqa: E402
-    UsageError, build_dir_name, cmake_game_args, ensure_framework_link, generate_cmd,
+    UsageError, build_dir_name, cmake_game_args, ensure_framework_link, generate_cmd, install_dest,
     ipo_enabled, main, parse_args, planned_games)
 
 
@@ -139,6 +139,13 @@ class FlowTest(unittest.TestCase):
         (tmp / "a & b.cue").unlink()
         rc = main(["--itf1996", str(tmp / "a & b.cue"), "--no-launcher"], root=tmp)
         self.assertEqual(rc, 2)
+
+    def test_install_dest(self):
+        o = parse_args(["--itf1996", "a", "--install", "/x/play"])
+        self.assertEqual(install_dest(o, "itf1996"), Path("/x/play/games/itf1996"))
+        self.assertIsNone(install_dest(parse_args(["--itf1996", "a"]), "itf1996"))
+        with self.assertRaises(UsageError):
+            parse_args(["--itf1996", "a", "--install", "p", "--platform", "android"])
 
     def test_framework_link_created(self):
         tmp = Path(tempfile.mkdtemp())

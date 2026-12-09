@@ -88,21 +88,11 @@ for game in itf1996 itf2000; do
     exe=$(find "$B" -maxdepth 1 -type f -name "International_Track*$EXE_EXT" ! -name "*.json" 2>/dev/null | head -1 || true)
     [ -n "$exe" ] || { echo "== $game: kein Build in games/$game/$DIR – übersprungen"; continue; }
     G="$OUT/games/$game"
-    mkdir -p "$G"
-    cp "$exe" "$G/"
-    # Laufzeitdateien wie im Rauchtest (tools/capture_test.sh), dazu DLLs.
-    # input.ini nicht: sie trägt die Pad-GUIDs des Entwicklers, die Runtime
-    # legt beim ersten Start eine Standarddatei an.
-    for f in game.toml game_options.toml; do
-        [ -f "$B/$f" ] && cp "$B/$f" "$G/"
-    done
-    for d in bios mods assets; do
-        [ -d "$B/$d" ] && cp -r "$B/$d" "$G/"
-    done
+    # Gleicher Installationsschritt wie build_all.py --install: EXE,
+    # Laufzeitdateien, mitgelieferte Tastaturbelegung und Presets. input.ini,
+    # Spielstände und Mod-Auswahl des Entwicklers kommen nicht mit.
+    python3 "$ROOT/tools/itf_install.py" "$B" "$G"
     [ "$PLATFORM" = windows ] && copy_dlls "$G/$(basename "$exe")" "$G"
-    # Mitgelieferte Tastaturbelegung, nie die des Entwicklers.
-    cp "$ROOT/shared/input/keybinds.ini" "$G/keybinds.ini"
-    cp "$ROOT/shared/graphics_presets.toml" "$G/graphics_presets.toml"
     echo "== $game: $(basename "$exe")"
     n=$((n + 1))
 done

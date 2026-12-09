@@ -61,6 +61,9 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from itf_install import install_game  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 GAMES = ("itf1996", "itf2000")
 HOST_IS_WINDOWS = os.name == "nt"
@@ -137,6 +140,8 @@ def parse_args(argv: list[str]) -> Options:
         raise UsageError("Fehler: --build-type muss Release, Dev oder Debug sein")
     if o.platform not in ("linux", "windows", "android"):
         raise UsageError("Fehler: --platform muss linux, windows oder android sein")
+    if o.install and o.platform == "android":
+        raise UsageError("Fehler: --install gibt es nicht für android (APK)")
     if not o.discs and not o.launcher_only:
         raise UsageError("Fehler: keine Disc angegeben (--itf1996 und/oder --itf2000)")
     return o
@@ -208,6 +213,10 @@ def planned_games(opts: Options) -> list[str]:
     if opts.launcher_only:
         return []
     return [g for g in GAMES if g in opts.discs]
+
+
+def install_dest(opts: Options, game: str) -> Path | None:
+    return Path(opts.install) / "games" / game if opts.install else None
 
 
 def cli_path(root: Path) -> Path:
@@ -337,6 +346,13 @@ class Builder:
             d = build_dir_name(o)
             echo(f"== {game}: Build ({o.build_type}) nach games/{game}/{d}")
             self.cmake_build(proj, proj / d, base, "psx-runtime")
+            dest = install_dest(o, game)
+            if dest is not None:
+                echo(f"== {game}: Installation nach {dest}")
+                try:
+                    install_game(proj / d, dest, root, str(Path(disc).resolve()))
+                except OSError as e:
+                    raise BuildError(f"Fehler: Installation fehlgeschlagen: {e}") from e
         return True
 
     def build_launcher(self) -> None:
