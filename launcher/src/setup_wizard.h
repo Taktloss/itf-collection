@@ -12,6 +12,9 @@
 
 #include <SDL3/SDL.h>
 
+#include <atomic>
+#include <thread>
+
 #include <deque>
 #include <memory>
 #include <mutex>
@@ -20,7 +23,9 @@
 
 struct ImFont;
 
-enum class WizardStep { Welcome, Discs, Tools, Build, Done };
+// Reihenfolge (Nutzer, DECISIONS 2026-12-09): Werkzeuge vor Discs, weil die
+// Disc-Prüfung Python braucht, das unter Windows erst der Werkzeugschritt lädt.
+enum class WizardStep { Welcome, Tools, Discs, Build, Done };
 
 struct WizardContext {
     std::string root;        // Projektordner; leer = kein Quellpaket
@@ -73,6 +78,15 @@ struct Wizard {
     long long fetch_done = 0, fetch_total = 0;
     std::string fetch_error;
     RootCheck root_check;
+    unsigned long long root_free = 0;  // aus probe_root (update_root_check)
+    bool root_writable = false;
+
+    // Python (Windows): Download auf eigenem Thread (setup_download.h)
+    std::thread py_thread;
+    std::atomic<bool> py_finished{false}, py_cancel{false};
+    std::atomic<unsigned long long> py_done{0}, py_total{0};
+    bool py_ok = false;       // vom Thread geschrieben, gelesen nach join()
+    std::string py_error;
 
     // Bauen
     std::unique_ptr<SetupProcess> build_proc;

@@ -120,6 +120,10 @@ Ohne installiertes Spiel zeigt die Startseite den Assistenten statt der
 Spielkarten. Mit mindestens einem Spiel gibt es auf der Startseite
 **„Spiel hinzufügen / neu bauen…“**.
 
+Reihenfolge seit 2026-12-09 (Nutzer, DECISIONS): Willkommen → **Werkzeuge →
+Discs** → Bauen → Fertig, weil die Disc-Prüfung Python braucht. Die Nummern
+unten folgen dem ursprünglichen Entwurf.
+
 1. **Willkommen.** Eigene Disc nötig, nichts wird hochgeladen. Lizenzen
    (psxrecomp: PolyForm Noncommercial, OpenBIOS: MIT, FSR: MIT, eigene) über
    „Lizenzen anzeigen“.

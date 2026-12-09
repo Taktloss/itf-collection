@@ -46,12 +46,16 @@ expect() {  # expect <exit> <beschreibung> <args...>
 }
 
 # Startseite ohne installiertes Spiel: der Assistent (Fenster versteckt, nach 8 s beendet).
-startpage() {  # startpage <erwartete Logzeile> <beschreibung>
-    ( SDL_AUDIODRIVER=dummy timeout 8 "$L" --hidden --shot "$BASE/$2.png" ) > "$BASE/$2.log" 2>&1 || true
+startpage() {  # startpage <erwartete Logzeile> <beschreibung> [launcher-optionen]
+    local want=$1 name=$2; shift 2
+    ( SDL_AUDIODRIVER=dummy timeout 8 "$L" --hidden --shot "$BASE/$name.png" "$@" ) > "$BASE/$name.log" 2>&1 || true
+    set -- "$want" "$name"
     grep -q "$1" "$BASE/$2.log" || { echo "FEHLER: Startseite ($2): erwartet \"$1\""; cat "$BASE/$2.log"; exit 1; }
     echo "ok: Startseite $2"
 }
 startpage "Startseite: Assistent" leer
+# Reihenfolge Willkommen → Werkzeuge → Discs (DECISIONS 2026-12-09): Seite 1 = Werkzeuge.
+startpage "Assistent: Seite Werkzeuge" seite1 --setup-page 1 --shot-delay 3000
 
 expect 2 "ohne Disc"
 mv "$FRESH" "$BASE/ITF Prüfung"

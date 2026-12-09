@@ -149,6 +149,12 @@ Am 2026-12-06 vom Nutzer so gewählt (Phase 5).
 - **Grund:** 16:10-Bildschirme (u. a. das Testtablet) sollen ohne Ränder laufen. Die Automatik deckt beliebige Fenster ab, die festen Werte bleiben für reproduzierbare Darstellung.
 - **Verworfen:** nur 16:9/16:10 ohne Automatik; immer automatisch ohne Auswahl.
 
+### 2026-12-09 · Setup-Assistent: Werkzeuge vor Discs
+- **Entscheidung (Nutzer):** Reihenfolge Willkommen → Werkzeuge → Discs → Bauen → Fertig (vorher Discs vor Werkzeugen).
+- **Grund:** Die Disc-Prüfung (`verify-disc`) braucht Python, das unter Windows erst der Werkzeugschritt lädt. So sieht man beim Wählen der Disc sofort „erkannt“ oder „falsches Spiel“.
+- **Verworfen:** Reihenfolge behalten und ohne Python „wird nach dem Werkzeugschritt geprüft“ anzeigen (eine falsche Disc fiele erst kurz vor dem Bauen auf).
+- **Folge:** Die Platzprüfung mit der Zahl der Spiele steht auf der Disc-Seite; „Neu bauen“ öffnet auf der Werkzeugseite.
+
 ### 2026-12-09 · Projektordner nur mit ASCII-Zeichen
 - **Entscheidung (Nutzer, bestätigt nach der Abschlussprüfung):** Setup-Assistent und `--setup` lehnen einen Projektordner mit Umlauten oder anderen Nicht-ASCII-Zeichen ab und bitten um einen Ordner nur mit A-Z, 0-9 und Leerzeichen. Leerzeichen und `&` gehen.
 - **Grund:** psxrecomp liest die Liste der erzeugten Quellen in `runtime/check_generated_sources.cmake` mit `file(STRINGS)`, das an Nicht-ASCII-Zeichen trennt; der Build bricht dann mit „Recompiled game code is MISSING“ ab (NOTES Phase 9). psxrecomp bleibt unverändert (CLAUDE.md), der Entwurf hatte „Umlaute müssen gehen“ verlangt.

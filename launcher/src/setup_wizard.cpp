@@ -1,7 +1,9 @@
 // setup_wizard.cpp – siehe setup_wizard.h.
 #include "setup_wizard.h"
 
+#include "setup_download.h"
 #include "setup_files.h"
+#include "setup_python.h"
 
 #include "imgui.h"
 
@@ -207,6 +209,7 @@ int disc_count(const Wizard& w) {
 // ---- Werkzeuge --------------------------------------------------------------
 
 void start_tools_check(Wizard& w) {
+    if (w.python.empty()) return;  // Seite zeigt „Python fehlt“
     w.missing.clear();
     w.tools_checked = false;
     w.tools_code = -1;
@@ -221,12 +224,15 @@ bool toolchain_missing(const Wizard& w) {
     return false;
 }
 
-void update_root_check(Wizard& w) {
-    unsigned long long free_bytes = 0;
-    bool writable = false;
-    probe_root(w.ctx.root, &free_bytes, &writable);
+// Rechnet mit den zuletzt gemessenen Werten (billig, jedes Bild möglich).
+void refresh_root_check(Wizard& w) {
     w.root_check = check_root(w.ctx.root, kWindows, std::max(1, disc_count(w)), toolchain_missing(w),
-                              free_bytes, writable);
+                              w.root_free, w.root_writable);
+}
+
+void update_root_check(Wizard& w) {
+    probe_root(w.ctx.root, &w.root_free, &w.root_writable);
+    refresh_root_check(w);
 }
 
 void update_tools(Wizard& w) {
@@ -373,16 +379,9 @@ void page_welcome(Wizard& w, ImFont* title) {
                                  "liegen (mit tools/build_all.py).");
         return;
     }
-    if (w.python.empty())
-        ImGui::TextColored(kYellow, "%s", kWindows ? "Python fehlt (.tools/python/). Der Download kommt mit "
-                                                      "einer späteren Version des Assistenten."
-                                                   : "python3 fehlt. Bitte installieren (z. B. sudo dnf install "
-                                                     "python3) und den Launcher neu starten.");
     if (!w.message.empty()) ImGui::TextWrapped("%s", w.message.c_str());
     ImGui::Spacing();
-    ImGui::BeginDisabled(w.python.empty());
-    if (ImGui::Button("Weiter")) w.step = WizardStep::Discs;
-    ImGui::EndDisabled();
+    if (ImGui::Button("Weiter")) wizard_goto(w, WizardStep::Tools);
     ImGui::SameLine();
     ImGui::BeginDisabled(dialog_open(w));
     if (ImGui::Button("Alte Installation übernehmen...")) open_file_dialog(w, kPickMigrate);
@@ -403,7 +402,7 @@ void page_welcome(Wizard& w, ImFont* title) {
 }
 
 void page_discs(Wizard& w, ImFont* title) {
-    page_header(title, "Discs", 2);
+    page_header(title, "Discs", 3);
     ImGui::TextWrapped("Wähle je Spiel dein Disc-Abbild. Ein leeres Feld heißt: dieses Spiel nicht bauen.");
     ImGui::Spacing();
     for (int i = 0; i < kGameCount; i++) {
@@ -456,15 +455,90 @@ void page_discs(Wizard& w, ImFont* title) {
         if (ImGui::SliderInt("CPU-Kerne", &shown, 1, std::max(1, cores))) w.jobs = shown == cores ? 0 : shown;
     }
     ImGui::Spacing();
-    if (ImGui::Button("Zurück")) w.step = WizardStep::Welcome;
+    refresh_root_check(w);  // Platzbedarf hängt an der Zahl der Discs
+    const RootCheck& rc = w.root_check;
+    if (rc.low_space)
+        ImGui::TextColored(kRed, "Zu wenig Platz: %.1f GB nötig, %.1f GB frei.", rc.need_bytes / 1e9,
+                           rc.free_bytes / 1e9);
+    ImGui::Spacing();
+    if (ImGui::Button("Zurück")) w.step = WizardStep::Tools;
     ImGui::SameLine();
-    ImGui::BeginDisabled(!discs_ready(w));
-    if (ImGui::Button("Weiter")) wizard_goto(w, WizardStep::Tools);
+    ImGui::BeginDisabled(!discs_ready(w) || !rc.ok());
+    if (ImGui::Button("Bauen")) wizard_goto(w, WizardStep::Build);
     ImGui::EndDisabled();
 }
 
+// Werkzeugseite ohne Python: Windows lädt es, Linux zeigt die Befehle.
+void page_python(Wizard& w) {
+    if (!kWindows) {
+        ImGui::TextColored(kRed, "Fehlt: Python 3 (ab 3.11)");
+        ImGui::TextWrapped("Bitte in einem Terminal installieren und dann erneut prüfen:");
+        int id = 0;
+        for (const char* cmd : {"sudo dnf install python3", "sudo apt install python3", "sudo pacman -S python"}) {
+            ImGui::TextUnformatted(cmd);
+            ImGui::SameLine();
+            copy_button(cmd, id++);
+        }
+        ImGui::Spacing();
+        if (ImGui::Button("Zurück")) w.step = WizardStep::Welcome;
+        ImGui::SameLine();
+        if (ImGui::Button("Erneut prüfen")) {
+            w.python = find_python(w.ctx.root);
+            start_tools_check(w);
+        }
+        return;
+    }
+    ImGui::BeginChild("python", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
+    ImGui::TextColored(kRed, "Fehlt: Python %s (Embeddable)", kPython.version);
+    ImGui::TextWrapped("Quelle: www.python.org · %s · Prüfsumme SHA-256 %s", size_text((long long)kPython.size).c_str(),
+                       kPython.sha256);
+    if (w.py_thread.joinable()) {
+        const unsigned long long d = w.py_done, t = w.py_total;
+        ImGui::ProgressBar(t ? (float)d / (float)t : 0.0f, ImVec2(-1, 0), "Herunterladen...");
+    } else {
+        const std::string label = "Herunterladen (" + size_text((long long)kPython.size) + ")";
+        if (ImGui::Button(label.c_str())) {
+            w.py_error.clear();
+            w.py_ok = false;
+            w.py_done = w.py_total = 0;
+            w.py_cancel = false;
+            w.py_finished = false;
+            Wizard* wp = &w;
+            w.py_thread = std::thread([wp] {
+                std::string error;
+                const bool ok = fetch_python(wp->ctx.root,
+                                             [wp](unsigned long long d, unsigned long long t) {
+                                                 wp->py_done = d;
+                                                 wp->py_total = t;
+                                                 return !wp->py_cancel;
+                                             },
+                                             error);
+                wp->py_ok = ok;
+                wp->py_error = error;
+                wp->py_finished = true;
+            });
+        }
+        if (!w.py_error.empty()) ImGui::TextColored(kRed, "%s", w.py_error.c_str());
+    }
+    ImGui::EndChild();
+    ImGui::Spacing();
+    if (ImGui::Button("Zurück")) w.step = WizardStep::Welcome;
+}
+
+void update_python(Wizard& w) {
+    if (!w.py_thread.joinable() || !w.py_finished) return;
+    w.py_thread.join();
+    if (!w.py_ok) return;  // Fehlermeldung steht in py_error
+    w.python = find_python(w.ctx.root);
+    start_tools_check(w);
+}
+
 void page_tools(Wizard& w, ImFont* title) {
-    page_header(title, "Werkzeuge", 3);
+    page_header(title, "Werkzeuge", 2);
+    if (w.python.empty()) {
+        page_python(w);
+        return;
+    }
     if (w.tools_proc) {
         ImGui::ProgressBar(-1.0f * (float)ImGui::GetTime(), ImVec2(-1, 0), "Werkzeuge werden geprüft...");
         return;
@@ -536,14 +610,14 @@ void page_tools(Wizard& w, ImFont* title) {
         ImGui::TextColored(kRed, "Zu wenig Platz: %.1f GB nötig, %.1f GB frei.", rc.need_bytes / 1e9,
                            rc.free_bytes / 1e9);
     ImGui::Spacing();
-    if (ImGui::Button("Zurück")) w.step = WizardStep::Discs;
+    if (ImGui::Button("Zurück")) w.step = WizardStep::Welcome;
     ImGui::SameLine();
     ImGui::BeginDisabled((bool)w.fetch_proc);
     if (ImGui::Button("Erneut prüfen")) start_tools_check(w);
     ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::BeginDisabled(blocked || w.tools_code != 0 || !rc.ok() || w.fetch_proc);
-    if (ImGui::Button("Bauen")) wizard_goto(w, WizardStep::Build);
+    if (ImGui::Button("Weiter")) wizard_goto(w, WizardStep::Discs);
     ImGui::EndDisabled();
 }
 
@@ -581,7 +655,7 @@ void page_build(Wizard& w, ImFont* title) {
         ImGui::TextDisabled("Log: %s/play/setup.log", w.ctx.root.c_str());
         if (ImGui::Button("Log-Ordner öffnen")) SDL_OpenURL(("file://" + w.ctx.root + "/play").c_str());
         ImGui::SameLine();
-        if (ImGui::Button("Zurück")) w.step = WizardStep::Tools;
+        if (ImGui::Button("Zurück")) w.step = WizardStep::Discs;
         ImGui::SameLine();
         if (ImGui::Button("Erneut versuchen")) start_build(w);
     } else if (w.build_proc) {
@@ -653,11 +727,12 @@ void wizard_open(Wizard& w, const WizardContext& ctx, bool rebuild) {
     }
     w.build_finished = false;
     w.build_code = -1;
-    if (rebuild) w.step = WizardStep::Discs;
+    if (rebuild) wizard_goto(w, WizardStep::Tools);
 }
 
 void wizard_goto(Wizard& w, WizardStep step) {
-    if (step == WizardStep::Tools || step == WizardStep::Build) {
+    static const char* const names[] = {"Willkommen", "Werkzeuge", "Discs", "Bauen", "Fertig"};
+    if (step == WizardStep::Build) {
         for (const auto& d : w.discs) {
             if (d.proc) {  // erst die Disc-Prüfung abwarten (wizard_draw holt es nach)
                 w.pending_step = (int)step;
@@ -668,19 +743,31 @@ void wizard_goto(Wizard& w, WizardStep step) {
     }
     w.pending_step = -1;
     w.step = step;
+    SDL_Log("Assistent: Seite %s", names[(int)step]);
     if (step == WizardStep::Tools) start_tools_check(w);
+    if (step == WizardStep::Discs) {
+        // Ohne Python scheiterte die Prüfung beim Öffnen; jetzt nachholen.
+        for (int i = 0; i < kGameCount; i++)
+            if (w.discs[i].status == DiscStatus::CheckFailed && !w.discs[i].path.empty())
+                set_disc(w, i, w.discs[i].path);
+        update_root_check(w);
+    }
     if (step == WizardStep::Build) start_build(w);
 }
 
 bool wizard_busy(const Wizard& w) {
     for (const auto& d : w.discs)
         if (d.proc) return true;
-    return w.tools_proc || w.fetch_proc || w.build_proc;
+    return w.tools_proc || w.fetch_proc || w.build_proc || w.py_thread.joinable();
 }
 
 void wizard_shutdown(Wizard& w) {
     for (auto& d : w.discs) d.proc.reset();  // Destruktor beendet hart (kurze Prüfläufe)
     w.tools_proc.reset();
+    if (w.py_thread.joinable()) {
+        w.py_cancel = true;  // fetch_python räumt .part und .tools/download auf
+        w.py_thread.join();
+    }
     if (w.fetch_proc) {
         w.fetch_proc->stop();
         w.fetch_proc->wait();
@@ -697,6 +784,7 @@ bool wizard_draw(Wizard& w, ImFont* title) {
     apply_pick(w);
     update_discs(w);
     if (w.pending_step >= 0) wizard_goto(w, (WizardStep)w.pending_step);
+    update_python(w);
     update_tools(w);
     update_build(w);
     if (w.build_proc) w.build_proc->tick();
