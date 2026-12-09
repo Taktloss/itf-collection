@@ -45,6 +45,11 @@ add_executable(itf-collection
 )
 target_include_directories(itf-collection PRIVATE src ${RUI_THIRD} ${RUI_THIRD}/imgui ${JSON11_DIR})
 target_link_libraries(itf-collection PRIVATE SDL3::SDL3 OpenGL::GL ZLIB::ZLIB)
+if(UNIX AND NOT APPLE AND NOT ANDROID)
+    # Release-ZIP: SDL3 liegt neben dem Launcher unter lib/ (tools/make_release.py).
+    # Fehlt der Ordner, gilt wie bisher die Systembibliothek.
+    set_target_properties(itf-collection PROPERTIES BUILD_RPATH "\$ORIGIN/lib")
+endif()
 if(WIN32)
     set_target_properties(itf-collection PROPERTIES WIN32_EXECUTABLE ON)
 endif()

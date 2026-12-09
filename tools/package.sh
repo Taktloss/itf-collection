@@ -51,20 +51,11 @@ if [ "$APPIMAGE_OUT" -eq 1 ]; then
 fi
 
 # Windows: benötigte DLLs aus der MinGW-Sysroot einsammeln (rekursiv über die
-# Importtabelle). Was dort nicht liegt, gehört zu Windows selbst.
+# Importtabelle; dieselbe Umsetzung wie beim Release-ZIP).
 MINGW_BIN=${MINGW_BIN:-/usr/x86_64-w64-mingw32/sys-root/mingw/bin}
+export MINGW_BIN
 copy_dlls() {  # <binärdatei> <zielordner>
-    local queue=("$1") dest=$2 f dll src
-    while [ ${#queue[@]} -gt 0 ]; do
-        f=${queue[0]}; queue=("${queue[@]:1}")
-        while read -r dll; do
-            [ -e "$dest/$dll" ] && continue
-            src=$(find "$MINGW_BIN" -maxdepth 1 -iname "$dll" | head -1)
-            [ -n "$src" ] || continue
-            cp "$src" "$dest/$dll"
-            queue+=("$dest/$dll")
-        done < <(x86_64-w64-mingw32-objdump -p "$f" | awk '/DLL Name:/{print $3}')
-    done
+    python3 "$ROOT/tools/make_release.py" --copy-dlls "$1" "$2"
 }
 if [ "$PLATFORM" = windows ]; then
     command -v x86_64-w64-mingw32-objdump >/dev/null && [ -d "$MINGW_BIN" ] ||
