@@ -59,7 +59,8 @@ trap 'rm -rf "$W"' EXIT
 mkdir -p "$W/classes" "$W/dex" "$W/native"
 
 echo "== APK: Java übersetzen"
-find "$ROOT/android/java" "$SDL_JAVA" -name '*.java' > "$W/sources.txt"
+# javac trennt @argfiles an Leerzeichen: Pfade in Anführungszeichen (Ordner wie „ITF Test & Co“).
+find "$ROOT/android/java" "$SDL_JAVA" -name '*.java' | sed 's/[\\"]/\\&/g; s/.*/"&"/' > "$W/sources.txt"
 "$JAVAC" --release 17 -encoding UTF-8 -nowarn -Xlint:none -cp "$JAR" \
     -d "$W/classes" @"$W/sources.txt" 2> >(grep -v "^Note:" >&2)
 find "$W/classes" -name '*.class' > "$W/classes.txt"
