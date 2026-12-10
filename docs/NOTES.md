@@ -671,7 +671,7 @@ Frische Kopie des Linux-Pakets, Spiele mit Testvorlage, disc.cfg und leeren Memo
 - Am Desktop mit nur einem installierten Spiel gab es zunächst keine Startseite (Direktstart, Phase 7b). Seit 2026-12-09 erscheint sie immer (DECISIONS).
 - Nebenbefund 2026-12-09: Nach einem Systemupdate (SDL3 0.4.18 → 0.4.20) brach der Bau in `launcher/build-dev` ab, weil der Cache noch auf die alte `.so` zeigte. Neu konfigurieren (`cmake -S launcher -B launcher/build-dev`) behebt es.
 
-## Phase 9 – Setup-Assistent (ab 2026-12-09, bis auf Nutzertests fertig)
+## Phase 9 – Setup-Assistent (2026-12-09 bis 2026-12-10)
 
 Entwurf: `docs/superpowers/specs/2026-12-09-setup-assistent-design.md`, Entscheidungen in DECISIONS (Setup im Launcher, Build-Weg in Python, Quellpaket).
 
@@ -727,4 +727,4 @@ Entwurf: `docs/superpowers/specs/2026-12-09-setup-assistent-design.md`, Entschei
 - Wechselt das SDK (System → eigenes), behält der vorhandene CMake-Build-Ordner den alten Compiler; erst ein frischer Ordner nutzt das neue NDK.
 - **Geprüft (Linux):** `tools/setup_test.sh --android` im Arbeitsbaum und `--from-zip` mit dem Release-ZIP: ohne Spiele Exit 1, nach dem PC-Setup APK signiert (`CN=ITF Collection`), zweiter Lauf mit demselben Zertifikat. Die vier Pakete echt geladen und über `fetch_android` mit beiden Prüfsummen entpackt (ohne Lizenzvermerk), dann im ZIP-Baum ohne System-SDK (frische Build-Ordner) gebaut: APK 85 MB, kein Verweis auf `~/Android/Sdk` im Log. Seiten als Bildschirmfotos (`--android-page 1..3`, Seite 1 auch mit leerem SDK).
 - Ungeprüft: Lizenz annehmen und Download per Klick (nur ohne Oberfläche bzw. per Funktion geprüft), `adb install` per Knopf (kein Gerät angeschlossen genutzt), SDL3-Download über github.com im Setup.
-- **Offen:** Nutzertest der Setup-APK auf dem Xiaomi Pad 6 (beide Spiele starten).
+- **Nutzertest 2026-12-10:** Die Setup-APK (aus dem Release-ZIP, gebaut mit dem frisch geladenen SDK) per `adb push` aufs Xiaomi Pad 6 kopiert und dort von Hand installiert. Die alte App mit dem früheren Schlüssel musste vorher deinstalliert werden. Beide Spiele laufen.

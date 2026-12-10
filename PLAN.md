@@ -348,7 +348,7 @@ Ziel: Das veröffentlichte Projekt enthält **nur** Framework, Projektcode, Seed
 
 **Fertig, wenn:** auf einem frischen Linux-PC und einem frischen Windows-PC jemand nur mit seiner Disc durch das Setup klickt und am Ende die laufende Collection hat, und das PC-Setup eine funktionierende APK fürs Handy erzeugt.
 
-**Ist (2026-12-10):** Teile 1 bis 4 umgesetzt (NOTES, Phase 9). Geprüft unter Linux und Windows unter Wine; offen sind ein echtes Windows und der Nutzertest der Setup-APK auf dem Xiaomi Pad 6.
+**Ist (2026-12-10):** Teile 1 bis 4 umgesetzt (NOTES, Phase 9). Geprüft unter Linux und Windows unter Wine, die Setup-APK auf dem Xiaomi Pad 6 (beide Spiele laufen, Nutzertest). Offen ist nur ein echtes Windows.
 
 ### Phase 10 – Sonstiges (optional)
 - Bestzeiten und Rekorde zusätzlich zur Memory Card in einer lesbaren Datei speichern.
