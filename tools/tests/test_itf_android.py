@@ -129,6 +129,8 @@ class AndroidCheckTest(unittest.TestCase):
         self.assertEqual(sorted(ANDROID_PACKAGES), ["build-tools", "ndk", "platform", "platform-tools"])
         self.assertEqual(ANDROID_PACKAGES["ndk"].target, "ndk/28.2.13676358")
         self.assertEqual(sum(p.size for p in ANDROID_PACKAGES.values()), 861905972)
+        for p in ANDROID_PACKAGES.values():
+            self.assertRegex(p.sha256, r"^[0-9a-f]{64}$", p.file)
 
 
 def write_zip(path: Path, top: str, files: dict[str, str], extra: list[tuple[str, str]] = (),

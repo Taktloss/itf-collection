@@ -57,20 +57,24 @@ class Package:
     file: str
     size: int
     sha1: str
-    sha256: str  # eigene Prüfsumme, ermittelt beim ersten Download (Plan Task 2)
+    sha256: str  # eigene Prüfsumme (Download 2026-12-10, SHA-1 passte)
     target: str  # Ordner relativ zur SDK-Wurzel
 
 
 # Aus repository2-3.xml (2026-12-09). Reihenfolge = Ladereihenfolge (klein zuerst).
 ANDROID_PACKAGES: dict[str, Package] = {p.id: p for p in (
     Package("platform-tools", "platform-tools_r37.0.3-linux.zip", 9571024,
-            "e1579b288a7ae4e9bc28dedec6a154d78b3c04ed", "", "platform-tools"),
+            "e1579b288a7ae4e9bc28dedec6a154d78b3c04ed",
+            "214548146cadb2ca3508143d8a1d4be4c59de5bb837253e3ede89ed74cf450d1", "platform-tools"),
     Package("platform", "platform-36_r02.zip", 65878410,
-            "2c1a80dd4d9f7d0e6dd336ec603d9b5c55a6f576", "", "platforms/android-36"),
+            "2c1a80dd4d9f7d0e6dd336ec603d9b5c55a6f576",
+            "37607369a28c5b640b3a7998868d45898ebcb777565a0e85f9acf36f29631d2e", "platforms/android-36"),
     Package("build-tools", "build-tools_r36.1_linux.zip", 64195204,
-            "936a0d6bd5ae3e2118a7567dddbc95ff67ed46e9", "", "build-tools/36.1.0"),
+            "936a0d6bd5ae3e2118a7567dddbc95ff67ed46e9",
+            "a7b5889e4a79fcf3b0976bef40d401f4240fb1eed891d9d91169da1111e11d78", "build-tools/36.1.0"),
     Package("ndk", "android-ndk-r28c-linux.zip", 722261334,
-            "a7b54a5de87fecd125a17d54f73c446199e72a64", "", "ndk/28.2.13676358"),
+            "a7b54a5de87fecd125a17d54f73c446199e72a64",
+            "dfb20d396df28ca02a8c708314b814a4d961dc9074f9a161932746f815aa552f", "ndk/28.2.13676358"),
 )}
 # Datei je Ziel, an der ein vollständig entpacktes Paket erkannt wird.
 MARKERS = {
