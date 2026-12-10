@@ -339,6 +339,7 @@ Ziel: Das veröffentlichte Projekt enthält **nur** Framework, Projektcode, Seed
 **9.3 Plattformen**
 - **Linux und Windows:** Setup läuft direkt auf dem Zielrechner.
 - **Android:** Auf dem Handy selbst zu kompilieren ist unrealistisch (kein Compiler, sehr langsam). Stattdessen kann das **PC-Setup eine Android-APK erzeugen**: Android NDK als optionale Komponente herunterladen, für arm64 bauen, APK signieren (lokaler Keystore) und auf Wunsch per `adb install` direkt aufs angeschlossene Handy übertragen. Die Disc-Daten werden beim ersten Start auf dem Handy importiert (SAF), nicht in die APK gepackt.
+  **Ist (2026-12-10):** Ablauf „Android-APK bauen...“ im Launcher und `itf-collection --setup-android` (nur Linux, `tools/itf_android.py`). Die Android-Werkzeuge kommen direkt von dl.google.com statt über den sdkmanager (DECISIONS), nur arm64-v8a. Die Disc wird beim ersten Start auf dem Handy gewählt.
 - Optional später: Build auf dem Handy über Termux als Experiment.
 
 **9.4 Rechtliches / Sauberkeit**
@@ -346,6 +347,8 @@ Ziel: Das veröffentlichte Projekt enthält **nur** Framework, Projektcode, Seed
 - Setup zeigt die Lizenzen an (psxrecomp: PolyForm Noncommercial, OpenBIOS: MIT, FSR: MIT).
 
 **Fertig, wenn:** auf einem frischen Linux-PC und einem frischen Windows-PC jemand nur mit seiner Disc durch das Setup klickt und am Ende die laufende Collection hat, und das PC-Setup eine funktionierende APK fürs Handy erzeugt.
+
+**Ist (2026-12-10):** Teile 1 bis 4 umgesetzt (NOTES, Phase 9). Geprüft unter Linux und Windows unter Wine; offen sind ein echtes Windows und der Nutzertest der Setup-APK auf dem Xiaomi Pad 6.
 
 ### Phase 10 – Sonstiges (optional)
 - Bestzeiten und Rekorde zusätzlich zur Memory Card in einer lesbaren Datei speichern.

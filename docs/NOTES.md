@@ -671,7 +671,7 @@ Frische Kopie des Linux-Pakets, Spiele mit Testvorlage, disc.cfg und leeren Memo
 - Am Desktop mit nur einem installierten Spiel gab es zunächst keine Startseite (Direktstart, Phase 7b). Seit 2026-12-09 erscheint sie immer (DECISIONS).
 - Nebenbefund 2026-12-09: Nach einem Systemupdate (SDL3 0.4.18 → 0.4.20) brach der Bau in `launcher/build-dev` ab, weil der Cache noch auf die alte `.so` zeigte. Neu konfigurieren (`cmake -S launcher -B launcher/build-dev`) behebt es.
 
-## Phase 9 – Setup-Assistent (ab 2026-12-09, in Arbeit)
+## Phase 9 – Setup-Assistent (ab 2026-12-09, bis auf Nutzertests fertig)
 
 Entwurf: `docs/superpowers/specs/2026-12-09-setup-assistent-design.md`, Entscheidungen in DECISIONS (Setup im Launcher, Build-Weg in Python, Quellpaket).
 
@@ -716,3 +716,15 @@ Entwurf: `docs/superpowers/specs/2026-12-09-setup-assistent-design.md`, Entschei
 - **Geprüft (Linux):** `tools/setup_test.sh --from-zip` mit beiden Discs bestanden, `ldd` findet SDL3 in `lib/`; Collection-Test `both` mit den so installierten Spielen bitgleich (73/73, 117/117).
 - **Geprüft (Windows unter Wine 11.21):** Windows-ZIP frisch entpackt, ohne `.tools` und ohne Paket-Cache: `itf-collection.exe --setup --itf1996 Z:\… --allow-download` lädt Python und Werkzeugpaket (beide per `file://`), erkennt die Disc, baut und installiert ITF im ersten Lauf (Exit 0). race100 der installierten EXE mit Software-Renderer **bitgleich** (74 Einträge, ohne MinGW-DLL-Pfad: die native Spiel-EXE ist statisch gelinkt). Startseite: ITF „bereit“, ITF 2 „nicht gebaut“.
 - Ungeprüft: echter HTTPS-Download von python.org (Tests laden per `file://`), Python-Download per Klick in der Oberfläche (nur als Bild geprüft; der Ablauf ist derselbe wie bei `--setup`), echtes Windows.
+
+### Teil 4: Android-APK aus dem PC-Setup (nur Linux)
+- Entwurf `docs/superpowers/specs/2026-12-09-setup-apk-design.md`, Entscheidungen in DECISIONS (APK aus dem PC-Setup, Android-Werkzeuge direkt).
+- **`tools/itf_android.py`** (JSON-Zeilen wie `itf_tools.py`): `check` (JDK ab 17, Lizenz, Android-Pakete, SDL3-Quelle; meldet das verwendete SDK), `license` / `accept-license --sha1`, `fetch android|sdl3`, `build [--jobs N] [--skip-hash-check]`, `devices`, `install --serial S`. Im Launcher der Ablauf „Android-APK bauen...“ (Startseite und Fertig-Seite, `launcher/src/setup_android.*`), ohne Oberfläche `itf-collection --setup-android [--allow-download] [--accept-android-license]`.
+- **Pakete** direkt von dl.google.com nach `.tools/android`: platform-tools 37.0.3 (die 37.0.4 ist nur im dev-Kanal), Plattform 36 r02, build-tools 36.1.0, NDK r28c; zusammen 862 MB, entpackt 2,5 GB. Geprüft gegen SHA-1 aus `repository2-3.xml` und eigene SHA-256 (Download 2026-12-10). Entpackt wird über `<ziel>.new` und Umbenennen, Symlinks nur innerhalb des Pakets, Dateirechte aus dem ZIP. Ein vollständiges SDK unter `ANDROID_HOME` oder `~/Android/Sdk` wird genutzt (keine Lizenzabfrage, kein Download).
+- **Lizenz:** Text von `android-sdk-license` aus `repository2-3.xml` (16 961 Zeichen); der Vermerk in `.tools/android/licenses/` trägt die SHA-1 des angezeigten Texts. Ändert Google den Text zwischen Anzeige und Annahme, wird nicht angenommen.
+- **Bauen:** `build_all.py --platform android --android-abi arm64-v8a` aus den Discs in `play/games/<id>/disc.cfg`; ein Spiel ohne Disc wird übersprungen. Platzbedarf 0,75 GB (ITF) bzw. 1,15 GB (ITF 2) plus 0,3 GB. Signiert mit `play/android/itf.keystore` (PKCS12, Alias `itf`, beim ersten Bau erzeugt, danach immer derselbe, damit Updates ohne Neuinstallation gehen). APK nur arm64: 85 MB, Bau beider Spiele etwa 2 Minuten (16 Kerne).
+- **Gefunden:** `build_apk.sh` gab `javac` die Quellpfade als `@argfile` ohne Anführungszeichen; in einem Ordner mit Leerzeichen brach der Bau ab. Behoben. `--setup-android` muss `build` mit offener stdin-Leitung starten, sonst beendet sich `build_all` (`--stop-on-stdin-eof`) sofort.
+- Wechselt das SDK (System → eigenes), behält der vorhandene CMake-Build-Ordner den alten Compiler; erst ein frischer Ordner nutzt das neue NDK.
+- **Geprüft (Linux):** `tools/setup_test.sh --android` im Arbeitsbaum und `--from-zip` mit dem Release-ZIP: ohne Spiele Exit 1, nach dem PC-Setup APK signiert (`CN=ITF Collection`), zweiter Lauf mit demselben Zertifikat. Die vier Pakete echt geladen und über `fetch_android` mit beiden Prüfsummen entpackt (ohne Lizenzvermerk), dann im ZIP-Baum ohne System-SDK (frische Build-Ordner) gebaut: APK 85 MB, kein Verweis auf `~/Android/Sdk` im Log. Seiten als Bildschirmfotos (`--android-page 1..3`, Seite 1 auch mit leerem SDK).
+- Ungeprüft: Lizenz annehmen und Download per Klick (nur ohne Oberfläche bzw. per Funktion geprüft), `adb install` per Knopf (kein Gerät angeschlossen genutzt), SDL3-Download über github.com im Setup.
+- **Offen:** Nutzertest der Setup-APK auf dem Xiaomi Pad 6 (beide Spiele starten).

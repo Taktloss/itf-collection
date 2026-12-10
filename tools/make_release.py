@@ -49,6 +49,10 @@ lässt sich später hinzufügen.
 Ordner: nur A-Z, 0-9 und Leerzeichen im Pfad (keine Umlaute). Unter Windows
 einen kurzen Ordner wie C:\\Spiele\\ITF wählen, nicht "Programme".
 
+Android (nur unter Linux): nach dem Setup "Android-APK bauen..." wählen. Der
+Assistent lädt die Android-Werkzeuge (862 MB) und legt die APK unter
+play/android/ ab; die Disc kommt beim ersten Start auf dem Handy dazu.
+
 Spielstände und Einstellungen liegen danach unter play/. Für eine neue
 Version: neues Paket entpacken und im Assistenten "Alte Installation
 übernehmen..." wählen.

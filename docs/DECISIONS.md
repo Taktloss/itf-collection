@@ -172,6 +172,16 @@ Am 2026-12-06 vom Nutzer so gewählt (Phase 5).
 - **Verworfen:** Bash für Windows mitliefern (busybox-w32/MSYS2: weitere Abhängigkeit), Build-Schritte im Assistenten selbst (zweiter Build-Weg).
 - **Folge:** CLAUDE.md nennt `tools/build_all.py` als einzigen Build-Weg, sobald es da ist.
 
+### 2026-12-09 · Android-APK aus dem PC-Setup
+- **Entscheidung (Nutzer):** Die APK wird am PC gebaut (nur Linux), in einem eigenen Ablauf „Android-APK bauen...“ auf der Startseite und der Fertig-Seite des Assistenten. Der Assistent lädt die Android-Werkzeuge selbst. Aufs Handy kommt sie als Datei mit Anleitung, dazu ein Knopf „Per USB installieren“ (adb). Nur arm64-v8a, eigener Schlüssel `play/android/itf.keystore`, der bei jedem Bau bleibt (Updates ohne Neuinstallation). Teil 4 ist fertig, wenn die Setup-APK auf dem Xiaomi Pad 6 beide Spiele startet.
+- **Grund:** Auf dem Handy fehlen Compiler und Leistung; alles Nötige liegt nach dem PC-Setup schon vor (Discs, Python, Build-Weg).
+- **Verworfen:** Bauen auf dem Handy (spätere Phase, vorher Messtest auf dem Pixel); Werkzeuge nur prüfen und von Hand installieren lassen; nur Datei ohne USB-Knopf.
+
+### 2026-12-09 · Android-Werkzeuge direkt statt sdkmanager
+- **Entscheidung:** `tools/itf_android.py` lädt Plattform 36, build-tools 36.1.0, NDK r28c und platform-tools 37.0.3 als einzelne ZIPs von dl.google.com (862 MB) nach `.tools/android`, geprüft gegen SHA-1 aus Googles `repository2-3.xml` und eigene SHA-256. Vorher zeigt der Assistent den Text von `android-sdk-license` aus derselben Liste; angenommen wird er nur per Klick bzw. `--accept-android-license`, der Vermerk liegt in `.tools/android/licenses/`. Ein vollständiges vorhandenes SDK (`ANDROID_HOME` oder `~/Android/Sdk`) wird genutzt und nicht verändert.
+- **Grund:** volle Kontrolle über Prüfsummen und Pfade, kein Download der cmdline-tools, kein Java nur für den sdkmanager (Java braucht erst der APK-Bau).
+- **Verworfen:** sdkmanager (zusätzlicher Download, eigene Lizenzabfrage, Versionen nicht festgenagelt).
+
 ### 2026-12-09 · Startseite auch mit nur einem Spiel
 - **Entscheidung (Nutzer):** Der Desktop-Launcher zeigt die Startseite auch, wenn nur ein Spiel installiert ist. Der Direktstart aus Phase 7b entfällt.
 - **Grund:** Texturpaket-Import und Grafik-Preset liegen auf der Startseite; mit Direktstart wären sie für Spieler mit nur einer Disc nicht erreichbar. Android zeigte die Startseite schon immer.
