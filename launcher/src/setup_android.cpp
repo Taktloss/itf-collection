@@ -334,7 +334,7 @@ void page_build(AndroidWizard& a, ImFont* title) {
     for (const auto& g : a.games)
         if (g.disc_present) ids.push_back(g.id);
     if (!ids.empty()) {
-        const unsigned long long need = android_need_bytes(ids);
+        const unsigned long long need = android_need_bytes(a.ctx.root, ids);
         ImGui::TextColored(a.free_bytes < need ? kRed : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled),
                            "Platzbedarf etwa %.1f GB, frei %.1f GB", need / 1e9, a.free_bytes / 1e9);
     }

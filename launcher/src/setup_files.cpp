@@ -78,6 +78,9 @@ MigrateResult migrate_install(const std::string& old_root, const std::string& ne
         for (const char* p : kUserPaths) r.files += copy_missing(game.path() / p, dst / p, ec);
     }
     r.files += copy_missing(old_play / "config", new_play / "config", ec);
+    // Signaturschlüssel der Android-APK: Mit einem neuen Schlüssel ließe sich
+    // die App auf dem Handy nicht mehr aktualisieren (Spielstände dort weg).
+    r.files += copy_missing(old_play / "android" / "itf.keystore", new_play / "android" / "itf.keystore", ec);
     r.ok = true;
     r.message = r.files ? std::to_string(r.files) + " Datei(en) übernommen (Spielstände, Einstellungen, "
                                                     "Texturpakete)."

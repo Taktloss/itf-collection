@@ -528,6 +528,7 @@ int main(int argc, char** argv) {
                 if (ImGui::Button("Zur Startseite")) close = true;
             }
             const bool to_android = wizard.want_android;
+            wizard.want_android = false;  // nur einmal auswerten
             if (to_android) close = true;
             if (close) {
                 wizard_shutdown(wizard);

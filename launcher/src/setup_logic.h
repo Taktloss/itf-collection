@@ -42,7 +42,9 @@ std::vector<std::string> android_cmd(const std::vector<std::string>& py, const s
 bool android_games_ready(const std::string& root);
 // Platzbedarf des APK-Baus für diese Spiele; gleiche Werte wie
 // ANDROID_BUILD_BYTES und APK_EXTRA_BYTES in tools/itf_android.py.
-unsigned long long android_need_bytes(const std::vector<std::string>& game_ids);
+// Ein vorhandener Ordner games/<id>/build-release-android-arm64 baut nur noch
+// inkrementell und zählt nicht mit.
+unsigned long long android_need_bytes(const std::string& root, const std::vector<std::string>& game_ids);
 
 struct BuildRequest {
     std::map<std::string, std::string> discs;  // Spiel-ID -> Disc; fehlt = nicht bauen

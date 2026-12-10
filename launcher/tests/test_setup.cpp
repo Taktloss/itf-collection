@@ -116,8 +116,14 @@ static void logic_tests() {
         const auto c = android_cmd({"python3"}, "/r", {"fetch", "android"});
         check(c == std::vector<std::string>{"python3", "/r/tools/itf_android.py", "fetch", "android"},
               "android_cmd");
-        check(android_need_bytes({"itf1996"}) == 1050000000ULL, "android_need_one");
-        check(android_need_bytes({"itf1996", "itf2000"}) == 2200000000ULL, "android_need_both");
+        const fs::path nr = fs::temp_directory_path() / "itf_android_need";
+        fs::remove_all(nr);
+        fs::create_directories(nr);
+        check(android_need_bytes(nr.u8string(), {"itf1996"}) == 1050000000ULL, "android_need_one");
+        check(android_need_bytes(nr.u8string(), {"itf1996", "itf2000"}) == 2200000000ULL, "android_need_both");
+        fs::create_directories(nr / "games/itf2000/build-release-android-arm64");
+        check(android_need_bytes(nr.u8string(), {"itf1996", "itf2000"}) == 1050000000ULL, "android_need_rebuild");
+        fs::remove_all(nr);
     }
 
     const std::vector<std::string> py = {"/usr/bin/python3"};
@@ -253,9 +259,13 @@ static void files_tests() {
     write(og + "/International_Track___Field", "exe");
     write(og + "/game.toml", "toml");
     write(old_root + "/play/config/settings.toml", "gemeinsam");
+    write(old_root + "/play/android/itf.keystore", "schluessel");
+    write(old_root + "/play/android/ITF-Collection.apk", "apk");
     write(ng + "/settings.toml", "neu");
     MigrateResult m = migrate_install(old_root, new_root);
-    check(m.ok && m.files == 5, "migrate_counts");
+    check(m.ok && m.files == 6, "migrate_counts");
+    check(slurp(new_root + "/play/android/itf.keystore") == "schluessel" &&
+          !std::filesystem::exists(new_root + "/play/android/ITF-Collection.apk"), "migrate_keeps_android_key");
     check(slurp(ng + "/mc/a.mcd") == "save" && slurp(ng + "/mods/texture-packs/p/x.png") == "png" &&
           slurp(ng + "/mods/state.toml") == "state" && slurp(ng + "/keybinds.ini") == "tasten" &&
           slurp(new_root + "/play/config/settings.toml") == "gemeinsam", "migrate_copies_user_files");

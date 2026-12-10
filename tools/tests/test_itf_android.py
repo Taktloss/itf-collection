@@ -361,6 +361,14 @@ class AndroidBuildTest(unittest.TestCase):
             with self.assertRaisesRegex(itf_android.ToolError, "Zu wenig Platz"):
                 self.build()
 
+    def test_build_space_counts_existing_build_dirs_small(self):
+        from unittest import mock
+        for gid in itf_android.GAMES:
+            (self.root / "games" / gid / "build-release-android-arm64").mkdir(parents=True, exist_ok=True)
+        usage = shutil_usage(free=400_000_000)
+        with mock.patch.object(itf_android.shutil, "disk_usage", return_value=usage):
+            self.assertEqual(self.build(), 0)
+
     @unittest.skipUnless(itf_android.find_java_tool("keytool", os.environ), "keytool fehlt")
     def test_keystore_created_once(self):
         ks = itf_android.ensure_keystore(self.root, os.environ)
@@ -372,7 +380,9 @@ class AndroidBuildTest(unittest.TestCase):
 FAKE_ADB = """#!/bin/sh
 echo "$@" >> "$(dirname "$0")/adb_calls.txt"
 case "$1" in
-devices) printf 'List of devices attached\\nAAA111\\tdevice\\n\\nBBB222\\tunauthorized\\nCCC333\\toffline\\n' ;;
+devices) [ -n "$FAKE_ADB_DEVFAIL" ] && { echo "$FAKE_ADB_DEVFAIL" >&2; exit 1; }
+    [ -n "$FAKE_ADB_DEVICES" ] && { printf "$FAKE_ADB_DEVICES"; exit 0; }
+    printf 'List of devices attached\\nAAA111\\tdevice\\n\\nBBB222\\tunauthorized\\nCCC333\\toffline\\n' ;;
 -s) [ -n "$FAKE_ADB_FAIL" ] && { echo "Performing Streamed Install"; echo "adb: failed to install x.apk: Failure [$FAKE_ADB_FAIL: Package org.itfcollection.app signatures do not match]"; exit 1; }
     echo "Performing Streamed Install"; echo "Success" ;;
 esac
@@ -389,7 +399,8 @@ class AndroidAdbTest(unittest.TestCase):
         self.adb.write_text(FAKE_ADB)
         self.adb.chmod(0o755)
         self.env = dict(os.environ, ANDROID_HOME=str(sdk), HOME=str(self.tmp / "home"))
-        self.env.pop("FAKE_ADB_FAIL", None)
+        for k in ("FAKE_ADB_FAIL", "FAKE_ADB_DEVFAIL", "FAKE_ADB_DEVICES"):
+            self.env.pop(k, None)
         apk = self.root / "play/android/ITF-Collection.apk"
         apk.parent.mkdir(parents=True)
         apk.write_text("apk")
@@ -408,6 +419,24 @@ class AndroidAdbTest(unittest.TestCase):
         text = "* daemon started successfully\nList of devices attached\nAAA\tdevice\n\nBBB\tunauthorized\n"
         self.assertEqual(itf_android.parse_devices(text), [("AAA", "device"), ("BBB", "unauthorized")])
         self.assertEqual(itf_android.parse_devices("List of devices attached\n\n"), [])
+        text = ("List of devices attached\nDDD\tno permissions (missing udev rules? user is in the plugdev group); "
+                "see [http://developer.android.com/tools/device.html]\n")
+        self.assertEqual(itf_android.parse_devices(text), [("DDD", "no permissions")])
+
+    def test_devices_no_permissions_hint(self):
+        self.env["FAKE_ADB_DEVICES"] = "List of devices attached\\nDDD\\tno permissions (udev rules?)\\n"
+        code, lines = self.cli("devices")
+        self.assertEqual(code, 0)
+        dev = [l for l in lines if l["event"] == "device"][0]
+        self.assertEqual(dev["state"], "no permissions")
+        self.assertIn("udev", dev["hint"])
+
+    def test_devices_adb_failure_is_error(self):
+        self.env["FAKE_ADB_DEVFAIL"] = "error: cannot connect to daemon"
+        code, lines = self.cli("devices")
+        self.assertEqual(code, 1)
+        self.assertFalse([l for l in lines if l["event"] == "hint"])
+        self.assertIn("cannot connect to daemon", [l for l in lines if l["event"] == "error"][0]["message"])
 
     def test_devices_cli_with_hints(self):
         code, lines = self.cli("devices")

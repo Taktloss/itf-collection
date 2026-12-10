@@ -450,6 +450,16 @@ def ensure_keystore(root: Path, env: Mapping[str, str]) -> Path:
     return ks
 
 
+def android_need_bytes(root: Path, game_ids: list[str]) -> int:
+    """Platzbedarf des APK-Baus; ein vorhandener Build-Ordner baut nur noch inkrementell
+    (gleiche Regel in launcher/src/setup_logic.cpp)."""
+    need = APK_EXTRA_BYTES
+    for g in game_ids:
+        if not (root / "games" / g / "build-release-android-arm64").is_dir():
+            need += ANDROID_BUILD_BYTES[g]
+    return need
+
+
 def build_apk(root: Path, jobs: int, emit: Callable[[dict], None], env: Mapping[str, str] = os.environ,
               skip_hash: bool = False) -> int:
     """Baut die APK über build_all.py; ersetzt play/android/ITF-Collection.apk nur bei Erfolg."""
@@ -461,7 +471,7 @@ def build_apk(root: Path, jobs: int, emit: Callable[[dict], None], env: Mapping[
             usable.append((gid, disc))
     if not usable:
         raise ToolError("keine Disc gefunden: erst ein Spiel am PC einrichten")
-    need = sum(ANDROID_BUILD_BYTES[g] for g, _ in usable) + APK_EXTRA_BYTES
+    need = android_need_bytes(root, [g for g, _ in usable])
     free = shutil.disk_usage(root).free
     if free < need:
         raise ToolError(f"Zu wenig Platz: {mb(need)} nötig, {mb(free)} frei")
@@ -520,6 +530,8 @@ STATE_HINTS = {
     "device": "",
     "unauthorized": "Am Handy die USB-Debugging-Anfrage bestätigen.",
     "offline": "Handy neu verbinden.",
+    "no permissions": ("Kein Zugriff auf das USB-Gerät: udev-Regeln fehlen. Das Paket android-tools (bzw. "
+                       "android-udev-rules) installieren, dann Handy neu verbinden."),
 }
 
 
@@ -536,9 +548,12 @@ def parse_devices(text: str) -> list[tuple[str, str]]:
         if line.startswith("List of devices attached"):
             listing = True
             continue
-        cols = line.split()
-        if listing and len(cols) >= 2:
-            devices.append((cols[0], cols[1]))
+        serial, _, rest = line.strip().partition("\t") if "\t" in line else line.strip().partition(" ")
+        rest = rest.strip()
+        if listing and serial and rest:
+            # „no permissions (udev …)“: Zustand ohne die Erklärung in Klammern.
+            state = rest.split(" (")[0].split(";")[0].strip()
+            devices.append((serial, state if state.startswith("no permissions") else state.split()[0]))
     return devices
 
 
@@ -566,6 +581,9 @@ def _adb(args: list[str], root: Path, env: Mapping[str, str], timeout: int) -> s
 
 def list_devices(root: Path, env: Mapping[str, str], emit: Callable[[dict], None]) -> None:
     r = _adb(["devices"], root, env, 30)
+    if r.returncode != 0:
+        last = [l.strip() for l in (r.stderr + "\n" + r.stdout).splitlines() if l.strip()]
+        raise ToolError("adb devices fehlgeschlagen" + (f": {last[-1][:200]}" if last else ""))
     devices = parse_devices(r.stdout)
     if not devices:
         emit({"event": "hint", "text": NO_DEVICE})

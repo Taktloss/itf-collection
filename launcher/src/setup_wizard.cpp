@@ -702,6 +702,7 @@ void apply_pick(Wizard& w) {
 
 void wizard_open(Wizard& w, const WizardContext& ctx, bool rebuild) {
     wizard_shutdown(w);
+    w.want_android = false;
     w.ctx = ctx;
     w.open = true;
     w.step = WizardStep::Welcome;
