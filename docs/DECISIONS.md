@@ -172,6 +172,11 @@ Am 2026-12-06 vom Nutzer so gewählt (Phase 5).
 - **Verworfen:** Bash für Windows mitliefern (busybox-w32/MSYS2: weitere Abhängigkeit), Build-Schritte im Assistenten selbst (zweiter Build-Weg).
 - **Folge:** CLAUDE.md nennt `tools/build_all.py` als einzigen Build-Weg, sobald es da ist.
 
+### 2026-12-12 · Projektlizenz MIT
+- **Entscheidung (Nutzer):** Der eigene Code des Repositorys (Launcher, Werkzeuge, Spielkonfiguration, Doku) steht unter MIT (`LICENSE`). Die Submodule behalten ihre Lizenzen (psxrecomp PolyForm Noncommercial 1.0.0, recomp-ui MIT).
+- **Grund:** kurz und frei, passt zu recomp-ui, Dear ImGui und OpenBIOS. Die Einschränkung auf nicht-kommerzielle Nutzung der gebauten Spiele kommt ohnehin über psxrecomp.
+- **Verworfen:** PolyForm Noncommercial auch für den eigenen Code (keine Open-Source-Lizenz im engeren Sinn); GPL-3.0 (verträgt sich beim Verteilen von Builds nicht sauber mit psxrecomp).
+
 ### 2026-12-09 · Android-APK aus dem PC-Setup
 - **Entscheidung (Nutzer):** Die APK wird am PC gebaut (nur Linux), in einem eigenen Ablauf „Android-APK bauen...“ auf der Startseite und der Fertig-Seite des Assistenten. Der Assistent lädt die Android-Werkzeuge selbst. Aufs Handy kommt sie als Datei mit Anleitung, dazu ein Knopf „Per USB installieren“ (adb). Nur arm64-v8a, eigener Schlüssel `play/android/itf.keystore`, der bei jedem Bau bleibt (Updates ohne Neuinstallation). Teil 4 ist fertig, wenn die Setup-APK auf dem Xiaomi Pad 6 beide Spiele startet.
 - **Grund:** Auf dem Handy fehlen Compiler und Leistung; alles Nötige liegt nach dem PC-Setup schon vor (Discs, Python, Build-Weg).

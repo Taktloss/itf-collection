@@ -168,6 +168,6 @@ Offen sind unter anderem die Bildinterpolation (zurückgestellt) und Online-Mehr
 - **psxrecomp** steht unter der **PolyForm Noncommercial 1.0.0** (siehe `psxrecomp/LICENSE`). Damit sind auch die gebauten Spiele nur für nicht-kommerzielle Nutzung erlaubt.
 - recomp-ui: MIT (`recomp-ui/LICENSE`). Weitere Lizenzen stehen unter `psxrecomp/runtime/licenses/`; der Assistent zeigt sie an.
 - Die Android-Werkzeuge stammen von Google und stehen unter der Android-SDK-Lizenz. Der Assistent zeigt den Text vor dem Download an.
-- Für den Projektcode in diesem Repository ist noch keine eigene Lizenz festgelegt.
+- Der eigene Projektcode (Launcher, Werkzeuge, Spielkonfiguration, Doku) steht unter der **MIT-Lizenz** ([LICENSE](LICENSE)). Sie gilt nicht für die Submodule und nicht für Spielcode oder Spieldaten.
 
 International Track & Field ist eine Marke von Konami. Dieses Projekt steht in keiner Verbindung zu Konami.
