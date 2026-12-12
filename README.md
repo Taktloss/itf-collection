@@ -1,112 +1,114 @@
 # International Track & Field Collection
 
-Die beiden PS1-Spiele **International Track & Field** (Konami, 1996) und **International Track & Field 2** (1999, in den USA *International Track & Field 2000*) als **native Programme** für Linux, Windows und Android. Ein gemeinsamer Launcher startet beide Spiele.
+The two PS1 games **International Track & Field** (Konami, 1996) and **International Track & Field 2** (1999, released in the US as *International Track & Field 2000*) as **native programs** for Linux, Windows and Android. A shared launcher starts both games.
 
-Die Spiele werden nicht emuliert. Mit [psxrecomp](https://github.com/RetroPortingToolKit/psxrecomp) wird ihr MIPS-Code **statisch nach C übersetzt** und für die jeweilige Plattform kompiliert. Grafik, Ton und Eingabe übernimmt die psxrecomp-Runtime.
+The games are not emulated. [psxrecomp](https://github.com/RetroPortingToolKit/psxrecomp) **statically translates** their MIPS code **to C**, which is then compiled for each platform. Graphics, sound and input are handled by the psxrecomp runtime.
 
-> **Dieses Repository enthält keinen Spielcode und keine Spieldaten.** Jeder baut die Spiele auf dem eigenen Rechner aus **seiner eigenen Disc**. Disc-Images, BIOS-Dateien, erzeugter Code (`generated/`) und fertige Builds werden nie veröffentlicht.
+> **This repository contains no game code and no game data.** Everyone builds the games on their own machine from **their own disc**. Disc images, BIOS files, generated code (`generated/`) and finished builds are never published.
 
-## Funktionen
+The user interface (launcher, setup wizard, game menu) is currently in German. UI labels below are quoted in German with an English translation.
 
-- **Collection-Launcher:** Startseite mit beiden Spielen und gemeinsamen Einstellungen (Steuerung, Grafik). Spielstände bleiben je Spiel getrennt. Mit nur einer Disc ist ein Spiel allein ganz normal nutzbar, die zweite lässt sich später hinzufügen.
-- **Setup-Assistent:** Er prüft die Werkzeuge, erkennt die Disc anhand ihrer Prüfsumme, rekompiliert und installiert. Unter Windows lädt er Python und das Compiler-Paket selbst.
-- **Android-APK aus dem PC-Setup** (nur Linux): Der Assistent lädt die Android-Werkzeuge, baut die APK für arm64 und signiert sie mit einem eigenen Schlüssel. Aufs Handy kommt sie als Datei oder per USB.
-- **Eingabe:** Tastatur, Gamepad, unter Android Touch-Steuerung mit Editor. Bis zu 4 Spieler über den emulierten Multitap. Wahlweise Pulsdehnung, damit beim schnellen Hämmern kein Tastendruck verloren geht.
-- **Grafik (nur Darstellung, das Spieltempo bleibt original):**
-  - höhere interne Auflösung, FSR 1 und Schärfen, Grafik-Presets
-  - Widescreen für beide Spiele
-  - Texturtausch im DuckStation-Format, Import von Texturpaketen auf der Startseite
-- **Spielmenü** mit **F10** oder **Strg+L**, am Gamepad **Select + L3**, unter Android über die Menütaste: Anzeige, Ton, Steuerung und Spieloptionen.
+## Features
 
-## Unterstützte Discs
+- **Collection launcher:** a home screen with both games and shared settings (controls, graphics). Save data stays separate per game. With only one disc, that game works on its own; the second one can be added later.
+- **Setup wizard:** checks the build tools, identifies the disc by its checksum, recompiles and installs. On Windows it downloads Python and the compiler package by itself.
+- **Android APK from the PC setup** (Linux only): the wizard downloads the Android tools, builds the APK for arm64 and signs it with your own key. It reaches the phone as a file or via USB.
+- **Input:** keyboard, gamepad, and on Android touch controls with a layout editor. Up to 4 players through the emulated Multitap. Optional pulse stretching so no button press is lost when mashing fast.
+- **Graphics (presentation only, the game speed stays original):**
+  - higher internal resolution, FSR 1 and sharpening, graphics presets
+  - widescreen for both games
+  - texture replacement in DuckStation format, texture pack import on the home screen
+- **Game menu** with **F10** or **Ctrl+L**, **Select + L3** on a gamepad, or the menu button on Android: display, audio, controls and game options.
 
-Erwartet werden die PAL-Fassungen. Die Prüfsummen stehen in `games/*/docs/DISC.md`.
+## Supported discs
 
-| Spiel | Serial | Redump |
+The PAL releases are expected. The checksums are listed in `games/*/docs/DISC.md`.
+
+| Game | Serial | Redump |
 |---|---|---|
 | International Track & Field (Europe) | SLES-00333 | [redump.org/disc/1019](http://redump.org/disc/1019/) |
 | International Track & Field 2 (Europe) | SLES-02448 | [redump.org/disc/1020](http://redump.org/disc/1020/) |
 
-Formate: `.cue/.bin` und `.chd`. Ein eigener Dump mit abweichender Prüfsumme lässt sich auf eigene Verantwortung trotzdem bauen („Trotzdem versuchen“ bzw. `--skip-hash-check`).
+Formats: `.cue/.bin` and `.chd`. Your own dump with a different checksum can still be built at your own risk („Trotzdem versuchen“ / try anyway, or `--skip-hash-check`).
 
-## Benutzung
+## Usage
 
-### Mit dem Release-Paket (empfohlen)
+### With the release package (recommended)
 
-`tools/make_release.py` erzeugt je Plattform ein ZIP mit Projektquellen und fertigem Launcher, ohne Spielcode.
+`tools/make_release.py` creates one ZIP per platform with the project sources and a prebuilt launcher, without any game code.
 
-1. Das ZIP in einen Ordner entpacken. Im Pfad nur A–Z, 0–9 und Leerzeichen verwenden, keine Umlaute. Unter Windows einen kurzen Ordner wie `C:\Spiele\ITF` wählen.
-2. `itf-collection` starten (Windows: `itf-collection.exe`).
-3. Der Assistent führt in fünf Schritten durch: Willkommen, Werkzeuge, Discs, Bauen, Fertig. Das Bauen dauert je nach Rechner einige Minuten.
-4. Danach erscheint die Startseite mit den Spielen.
+1. Unpack the ZIP into a folder. Use only A–Z, 0–9 and spaces in the path, no umlauts or other special characters. On Windows choose a short folder such as `C:\Games\ITF`.
+2. Start `itf-collection` (Windows: `itf-collection.exe`).
+3. The wizard guides you through five steps: welcome, tools, discs, build, done. Building takes a few minutes depending on the machine.
+4. Afterwards the home screen with the games appears.
 
-Platzbedarf: etwa 1 GB je Spiel, unter Windows dazu 1,2 GB für das Compiler-Paket.
+Disk space: about 1 GB per game, plus 1.2 GB for the compiler package on Windows.
 
-**Linux, benötigte Pakete:** GCC/G++, CMake, Ninja, Python 3, zlib (Entwicklerpaket). Was fehlt, zeigt der Assistent samt Installationsbefehl an, zum Beispiel unter Fedora/Nobara:
+**Linux, required packages:** GCC/G++, CMake, Ninja, Python 3, zlib (development package). The wizard lists anything missing together with the install command, for example on Fedora/Nobara:
 
 ```bash
 sudo dnf install gcc gcc-c++ cmake ninja-build python3 zlib-ng-compat-devel
 ```
 
-**Windows:** Es muss nichts installiert sein. Der Assistent lädt Python (python.org) und das psxrecomp-Werkzeugpaket (Clang, CMake, Ninja; 209 MB) nach `.tools/`.
+**Windows:** nothing needs to be installed. The wizard downloads Python (python.org) and the psxrecomp tool package (Clang, CMake, Ninja; 209 MB) into `.tools/`.
 
-**Neue Version:** Das neue Paket in einen neuen Ordner entpacken und im Assistenten „Alte Installation übernehmen…“ wählen. Spielstände, Einstellungen, Texturpakete und der Android-Schlüssel werden übernommen.
+**New version:** unpack the new package into a new folder and choose „Alte Installation übernehmen…“ (import old installation) in the wizard. Save data, settings, texture packs and the Android signing key are carried over.
 
 ### Android
 
-Voraussetzung: Unter Linux ist mindestens ein Spiel eingerichtet, dazu ein JDK ab Version 17 (zum Beispiel `java-21-openjdk-devel`).
+Requirements: at least one game set up on Linux, plus a JDK 17 or newer (for example `java-21-openjdk-devel`).
 
-1. Auf der Startseite oder der Fertig-Seite des Assistenten „Android-APK bauen…“ wählen.
-2. **Werkzeuge:** Ist ein Android-SDK vorhanden (`ANDROID_HOME` oder `~/Android/Sdk`), wird es genutzt. Sonst zeigt der Assistent die Android-SDK-Lizenz an und lädt nach der Annahme Plattform 36, build-tools 36.1.0, NDK r28c und platform-tools (862 MB, geprüft per SHA-1 und SHA-256) nach `.tools/android`.
-3. **Bauen:** Die APK für arm64-v8a entsteht unter `play/android/ITF-Collection.apk`.
-4. **Aufs Handy:** Die APK kopieren und antippen; die Installation aus unbekannten Quellen muss dafür erlaubt sein. Alternativ „Per USB installieren“ (USB-Debugging an).
-5. Die **Disc-Datei(en) ebenfalls aufs Handy** kopieren. Die App fragt beim ersten Start danach und kopiert sie in ihren Speicher; `.chd` spart Platz.
+1. Choose „Android-APK bauen…“ (build Android APK) on the home screen or on the wizard's final page.
+2. **Tools:** an existing Android SDK (`ANDROID_HOME` or `~/Android/Sdk`) is used. Otherwise the wizard shows the Android SDK license and, once accepted, downloads platform 36, build-tools 36.1.0, NDK r28c and platform-tools (862 MB, verified by SHA-1 and SHA-256) into `.tools/android`.
+3. **Build:** the arm64-v8a APK is written to `play/android/ITF-Collection.apk`.
+4. **To the phone:** copy the APK and tap it; installing from unknown sources must be allowed. Alternatively use „Per USB installieren“ (install via USB, with USB debugging enabled).
+5. Copy the **disc file(s) to the phone as well.** The app asks for them on first start and copies them into its storage; `.chd` saves space.
 
-Warum die Disc auch aufs Handy muss: Rekompiliert wird nur der Programmcode. Grafiken, Musik und Videos liest das Spiel weiter zur Laufzeit von der Disc.
+Why the disc is needed on the phone too: only the program code is recompiled. The game still reads graphics, music and videos from the disc at runtime.
 
-Der Signaturschlüssel `play/android/itf.keystore` bleibt bei jedem Bau derselbe, Updates lassen sich daher ohne Neuinstallation einspielen. Geht er verloren, muss die App auf dem Handy deinstalliert werden, und ihre Spielstände sind weg.
+The signing key `play/android/itf.keystore` stays the same for every build, so updates install without reinstalling. If it is lost, the app has to be uninstalled on the phone, and its save data is gone.
 
-### Ohne Oberfläche (Kommandozeile)
+### Headless (command line)
 
 ```bash
-./itf-collection --setup --itf1996 "/pfad/ITF.cue" --itf2000 "/pfad/ITF2.cue"
+./itf-collection --setup --itf1996 "/path/ITF.cue" --itf2000 "/path/ITF2.cue"
 ```
 
-Weitere Optionen: `--bios <datei>`, `--jobs N`, `--build-type release|dev`, `--skip-hash-check`, `--allow-download` (Windows: Python und Compiler-Paket laden).
+More options: `--bios <file>`, `--jobs N`, `--build-type release|dev`, `--skip-hash-check`, `--allow-download` (Windows: download Python and the compiler package).
 
 ```bash
 ./itf-collection --setup-android --allow-download --accept-android-license
 ```
 
-Damit wird die APK der eingerichteten Spiele gebaut (nur Linux). Ohne `--accept-android-license` wird nur der Lizenztext ausgegeben, ohne `--allow-download` nur die Liste der fehlenden Pakete.
+This builds the APK of the games that are set up (Linux only). Without `--accept-android-license` only the license text is printed, without `--allow-download` only the list of missing packages.
 
-Exit-Codes: 0 ok, 1 Fehler, 2 Aufruffehler, 3 Disc passt nicht.
+Exit codes: 0 ok, 1 error, 2 usage error, 3 disc does not match.
 
-## Aus dem Repository bauen (Entwicklung)
+## Building from the repository (development)
 
 ```bash
 git clone --recurse-submodules https://github.com/Taktloss/itf-collection.git
 cd itf-collection
 ```
 
-Der einzige Build-Weg ist `tools/build_all.py`, auch der Assistent nutzt ihn (`tools/build_all.sh` ist nur eine Hülle):
+The only build path is `tools/build_all.py`, which the wizard uses as well (`tools/build_all.sh` is just a wrapper):
 
 ```bash
-tools/build_all.py --itf1996 "/pfad/ITF.cue" --itf2000 "/pfad/ITF2.cue"
+tools/build_all.py --itf1996 "/path/ITF.cue" --itf2000 "/path/ITF2.cue"
 ```
 
-| Option | Bedeutung |
+| Option | Meaning |
 |---|---|
-| `--platform linux\|windows\|android` | Ziel; `windows` unter Linux als Cross-Build mit MinGW-w64, `android` nur unter Linux |
-| `--android-abi arm64-v8a,x86_64` | ABIs der APK (x86_64 für den Emulator) |
-| `--build-type Release\|Dev\|Debug` | Dev: optimiert mit TCP-Debugserver |
-| `--install <ordner>` | Spiele nach `<ordner>/games/<spiel>/` installieren |
-| `--launcher-only` | nur den Launcher bauen bzw. die APK aus vorhandenen Builds packen |
-| `--skip-generate` | nur kompilieren, `generated/` existiert schon |
+| `--platform linux\|windows\|android` | target; `windows` on Linux is a MinGW-w64 cross build, `android` works on Linux only |
+| `--android-abi arm64-v8a,x86_64` | ABIs of the APK (x86_64 for the emulator) |
+| `--build-type Release\|Dev\|Debug` | Dev: optimized with TCP debug server |
+| `--install <folder>` | install games to `<folder>/games/<game>/` |
+| `--launcher-only` | build only the launcher, or pack the APK from existing builds |
+| `--skip-generate` | compile only, `generated/` already exists |
 
-Alle Optionen: `tools/build_all.py --help`. Pfade zu Discs werden immer als Parameter übergeben, nie fest im Code.
+All options: `tools/build_all.py --help`. Disc paths are always passed as parameters, never hard-coded.
 
-Release-Pakete:
+Release packages:
 
 ```bash
 tools/make_release.py --platform linux
@@ -116,58 +118,58 @@ tools/make_release.py --platform linux
 tools/make_release.py --platform windows
 ```
 
-Das Skript nimmt die Dateien aus dem letzten Commit (nicht aus dem Arbeitsbaum) und bricht ab, wenn Spieldaten ins Paket kämen.
+The script takes the files from the last commit (not from the working tree) and aborts if any game data would end up in the package.
 
 ### Tests
 
-| Befehl | Prüft |
+| Command | Checks |
 |---|---|
-| `tools/smoke_test.sh --itf1996 <cue> --itf2000 <cue>` | Rauchtest: festes Eingabeskript je Spiel, Bilder und Ton bitgleich zur lokalen Referenz (Software- und OpenGL-Renderer). Pflicht vor Änderungen an Runtime, Codegen oder Eingabe. |
-| `tools/collection_test.sh` | Launcher mit beiden Spielen, je einem Spiel und Spielwechsel |
-| `tools/setup_test.sh --itf1996 <cue> [--itf2000 <cue>] [--from-zip <zip>] [--android]` | Setup in einem frischen Baum bzw. aus dem Release-ZIP, optional mit APK-Bau |
-| `launcher/run_tests.sh` | Unit-Tests des Launchers (C++) |
-| `python3 -m unittest discover -s tools/tests` | Tests der Python-Werkzeuge |
+| `tools/smoke_test.sh --itf1996 <cue> --itf2000 <cue>` | smoke test: fixed input script per game, frames and audio bit-identical to the local reference (software and OpenGL renderer). Required before changes to runtime, codegen or input. |
+| `tools/collection_test.sh` | launcher with both games, each game alone, and switching games |
+| `tools/setup_test.sh --itf1996 <cue> [--itf2000 <cue>] [--from-zip <zip>] [--android]` | setup in a fresh tree or from the release ZIP, optionally including the APK build |
+| `launcher/run_tests.sh` | launcher unit tests (C++) |
+| `python3 -m unittest discover -s tools/tests` | tests of the Python tools |
 
-Die Referenz des Rauchtests entsteht aus der eigenen Disc und liegt unter `testdata/` (nie committen).
+The smoke test reference is created from your own disc and lives in `testdata/` (never commit it).
 
-## Aufbau
+## Layout
 
 ```
-psxrecomp/        Submodul: Recompiler und PS1-Runtime (eigener Zweig)
-recomp-ui/        Submodul: Spielmenü und Oberfläche (eigener Zweig)
-games/itf1996/    Spiel 1: game.toml, Seeds, Mods, docs/DISC.md
-games/itf2000/    Spiel 2, gleicher Aufbau
-launcher/         Collection-Launcher mit Setup-Assistent (C++, SDL3, Dear ImGui)
-shared/           Eingabe (Multitap, Pulsdehnung), Spielmenü, Grafik-Presets
-android/          Android-Teil: Startseite, SAF-Import, Touch-Steuerung, APK-Bau
-tools/            build_all.py, Setup-Werkzeuge, Tests, Release-Pakete
-docs/             NOTES.md (Erkenntnisse), DECISIONS.md (Entscheidungen), Entwürfe
-play/             lokal: installierte Spiele, Spielstände, APK (nicht im Repo)
+psxrecomp/        submodule: recompiler and PS1 runtime (own branch)
+recomp-ui/        submodule: game menu and UI (own branch)
+games/itf1996/    game 1: game.toml, seeds, mods, docs/DISC.md
+games/itf2000/    game 2, same layout
+launcher/         collection launcher with setup wizard (C++, SDL3, Dear ImGui)
+shared/           input (Multitap, pulse stretching), game menu, graphics presets
+android/          Android part: home screen, SAF import, touch controls, APK build
+tools/            build_all.py, setup tools, tests, release packages
+docs/             NOTES.md (findings), DECISIONS.md (decisions), design docs
+play/             local only: installed games, save data, APK (not in the repo)
 ```
 
-Jedes Spiel wird als eigenes Programm gebaut. Beide Spiele haben Code an denselben PS1-Adressen, und die Runtime ist auf ein Spiel pro Prozess ausgelegt. Der Launcher startet das gewählte Spiel als Kindprozess und zeigt danach wieder die Startseite.
+Each game is built as a separate program. Both games have code at the same PS1 addresses, and the runtime is designed for one game per process. The launcher starts the chosen game as a child process and shows the home screen again afterwards.
 
-Der Ablauf des Projekts steht in [PLAN.md](PLAN.md), Erkenntnisse und Messungen in [docs/NOTES.md](docs/NOTES.md), Entscheidungen in [docs/DECISIONS.md](docs/DECISIONS.md).
+The project plan is in [PLAN.md](PLAN.md), findings and measurements in [docs/NOTES.md](docs/NOTES.md), decisions in [docs/DECISIONS.md](docs/DECISIONS.md) (all in German).
 
-## Stand
+## Status
 
-Phasen 0 bis 9 aus PLAN.md sind umgesetzt.
+Phases 0 to 9 of PLAN.md are done.
 
-| Plattform | Geprüft |
+| Platform | Tested |
 |---|---|
-| Linux (Fedora/Nobara) | beide Spiele, Setup aus dem Release-ZIP |
-| Windows | unter Wine bitgleich zu Linux; ein echter Windows-PC ist noch nicht getestet |
-| Android | Xiaomi Pad 6 (beide Spiele aus der Setup-APK); auf Pixel 9 und im Emulator gibt es noch Bildfehler |
+| Linux (Fedora/Nobara) | both games, setup from the release ZIP |
+| Windows | bit-identical to Linux under Wine; not yet tested on a real Windows PC |
+| Android | Xiaomi Pad 6 (both games from the setup APK); graphics glitches remain on Pixel 9 and in the emulator |
 
-Offen sind unter anderem die Bildinterpolation (zurückgestellt) und Online-Mehrspieler (Phase 10, optional).
+Still open, among others: frame interpolation (postponed) and online multiplayer (phase 10, optional).
 
-## Rechtliches
+## Legal
 
-- Ohne eigene, legal erworbene Disc lässt sich nichts bauen. Das Projekt verteilt keine Inhalte von Konami.
-- Ohne Retail-BIOS nutzt die Runtime **OpenBIOS** (MIT). Ein eigenes BIOS lässt sich mit `--bios` angeben.
-- **psxrecomp** steht unter der **PolyForm Noncommercial 1.0.0** (siehe `psxrecomp/LICENSE`). Damit sind auch die gebauten Spiele nur für nicht-kommerzielle Nutzung erlaubt.
-- recomp-ui: MIT (`recomp-ui/LICENSE`). Weitere Lizenzen stehen unter `psxrecomp/runtime/licenses/`; der Assistent zeigt sie an.
-- Die Android-Werkzeuge stammen von Google und stehen unter der Android-SDK-Lizenz. Der Assistent zeigt den Text vor dem Download an.
-- Der eigene Projektcode (Launcher, Werkzeuge, Spielkonfiguration, Doku) steht unter der **MIT-Lizenz** ([LICENSE](LICENSE)). Sie gilt nicht für die Submodule und nicht für Spielcode oder Spieldaten.
+- Nothing can be built without your own, legally obtained disc. The project distributes no Konami content.
+- Without a retail BIOS the runtime uses **OpenBIOS** (MIT). Your own BIOS can be passed with `--bios`.
+- **psxrecomp** is licensed under **PolyForm Noncommercial 1.0.0** (see `psxrecomp/LICENSE`). Games built with it may therefore only be used non-commercially.
+- recomp-ui: MIT (`recomp-ui/LICENSE`). Further licenses are in `psxrecomp/runtime/licenses/`; the wizard displays them.
+- The Android tools come from Google and are covered by the Android SDK license. The wizard shows its text before downloading.
+- The project's own code (launcher, tools, game configuration, docs) is licensed under the **MIT License** ([LICENSE](LICENSE)). It does not cover the submodules, game code or game data.
 
-International Track & Field ist eine Marke von Konami. Dieses Projekt steht in keiner Verbindung zu Konami.
+International Track & Field is a trademark of Konami. This project is not affiliated with Konami.
