@@ -8,6 +8,18 @@ The games are not emulated. [psxrecomp](https://github.com/RetroPortingToolKit/p
 
 The user interface (launcher, setup wizard, game menu) is currently in German. UI labels below are quoted in German with an English translation.
 
+## Download
+
+**Latest release: [ITF Collection 0.9.0](https://github.com/Taktloss/itf-collection/releases/latest)**
+
+| Platform | Package |
+|---|---|
+| Linux x86_64 | [ITF-Collection-0.9.0-linux-x64.zip](https://github.com/Taktloss/itf-collection/releases/download/v0.9.0/ITF-Collection-0.9.0-linux-x64.zip) |
+| Windows x86_64 | [ITF-Collection-0.9.0-windows-x64.zip](https://github.com/Taktloss/itf-collection/releases/download/v0.9.0/ITF-Collection-0.9.0-windows-x64.zip) |
+| Android | built by the setup wizard on Linux from your own disc (see [Android](#android)) |
+
+Unpack, start `itf-collection` and follow the setup wizard; see [Usage](#usage). All releases: [Releases](https://github.com/Taktloss/itf-collection/releases).
+
 ## Features
 
 - **Collection launcher:** a home screen with both games and shared settings (controls, graphics). Save data stays separate per game. With only one disc, that game works on its own; the second one can be added later.
