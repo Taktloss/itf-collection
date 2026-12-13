@@ -54,6 +54,10 @@
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#include "stb_image.h"
+#include "app_icon.h"
 
 #include <atomic>
 #include <cstdio>
@@ -418,6 +422,21 @@ int main(int argc, char** argv) {
     if (!window) {
         SDL_Log("itf-collection: Fenster: %s", SDL_GetError());
         return 1;
+    }
+    {
+        // Fenster-Icon aus dem eingebetteten PNG (launcher/assets/itf-collection.png).
+        size_t icon_size = 0;
+        const unsigned char* icon_png = app_icon_png(&icon_size);
+        int w = 0, h = 0, comp = 0;
+        if (unsigned char* px = stbi_load_from_memory(icon_png, static_cast<int>(icon_size), &w, &h, &comp, 4)) {
+            if (SDL_Surface* icon = SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_RGBA32, px, w * 4)) {
+                if (!SDL_SetWindowIcon(window, icon)) SDL_Log("itf-collection: Icon: %s", SDL_GetError());
+                SDL_DestroySurface(icon);
+            }
+            stbi_image_free(px);
+        } else {
+            SDL_Log("itf-collection: Icon: %s", stbi_failure_reason());
+        }
     }
     SDL_GLContext gl = SDL_GL_CreateContext(window);
     SDL_GL_MakeCurrent(window, gl);

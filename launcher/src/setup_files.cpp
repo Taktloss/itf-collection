@@ -1,5 +1,6 @@
 // setup_files.cpp – siehe setup_files.h.
 #include "setup_files.h"
+#include "app_icon.h"
 
 #include <cstdlib>
 #include <filesystem>
@@ -128,11 +129,20 @@ bool create_shortcut(const std::string& exe) {
     if (const char* xdg = std::getenv("XDG_DATA_HOME"); xdg && *xdg) dir = xdg;
     else if (const char* home = std::getenv("HOME"); home && *home) dir = fs::path(home) / ".local/share";
     else return false;
-    dir /= "applications";
+    // Icon nach icons/hicolor (Name statt Pfad, damit es im Menü überall gefunden wird).
     std::error_code ec;
+    const fs::path icons = dir / "icons/hicolor/256x256/apps";
+    fs::create_directories(icons, ec);
+    size_t icon_size = 0;
+    const unsigned char* icon_data = app_icon_png(&icon_size);
+    std::ofstream icon(icons / "itf-collection.png", std::ios::binary);
+    icon.write(reinterpret_cast<const char*>(icon_data), static_cast<std::streamsize>(icon_size));
+    const bool icon_ok = icon.good();
+    icon.close();
+    dir /= "applications";
     fs::create_directories(dir, ec);
     std::ofstream f(dir / "itf-collection.desktop");
-    f << desktop_entry(exe, "");
+    f << desktop_entry(exe, icon_ok ? "itf-collection" : "");
     return f.good();
 #endif
 }

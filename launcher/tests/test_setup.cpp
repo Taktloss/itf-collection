@@ -6,6 +6,7 @@
 #include "setup_python.h"
 #include "setup_download.h"
 #include "sha256.h"
+#include "app_icon.h"
 #include "zip_test_util.h"
 #include <cstdlib>
 #include <sstream>
@@ -292,6 +293,16 @@ static void files_tests() {
     check(create_shortcut("/opt/itf/itf-collection") &&
           slurp(xdg + "/applications/itf-collection.desktop").find("Exec=\"/opt/itf/itf-collection\"") !=
               std::string::npos, "create_shortcut_linux");
+    // Icon: eingebettetes PNG unter icons/hicolor, Desktop-Eintrag verweist per Name darauf.
+    const std::string icon = slurp(xdg + "/icons/hicolor/256x256/apps/itf-collection.png");
+    size_t icon_size = 0;
+    const unsigned char* icon_data = app_icon_png(&icon_size);
+    check(icon_size > 1000 && icon.size() == icon_size &&
+          icon.compare(0, 8, "\x89PNG\r\n\x1a\n") == 0 &&
+          std::equal(icon.begin(), icon.end(), reinterpret_cast<const char*>(icon_data)),
+          "create_shortcut_linux_icon_file");
+    check(slurp(xdg + "/applications/itf-collection.desktop").find("Icon=itf-collection\n") != std::string::npos,
+          "create_shortcut_linux_icon_entry");
 #endif
 }
 

@@ -19,11 +19,23 @@ find_package(OpenGL REQUIRED)
 find_package(ZLIB REQUIRED)
 
 set(JSON11_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../psxrecomp/runtime/third_party/json11")
+
+# App-Icon (docs/logo): PNG als C-Array einbetten, für Fenster und Desktop-Eintrag.
+set(APP_ICON_PNG "${CMAKE_CURRENT_SOURCE_DIR}/assets/itf-collection.png")
+set(APP_ICON_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/app_icon_data.h")
+add_custom_command(OUTPUT "${APP_ICON_HEADER}"
+    COMMAND ${CMAKE_COMMAND} -DIN=${APP_ICON_PNG} -DOUT=${APP_ICON_HEADER} -DNAME=kAppIconPng
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_png.cmake"
+    DEPENDS "${APP_ICON_PNG}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_png.cmake"
+    COMMENT "App-Icon einbetten"
+    VERBATIM)
+set_source_files_properties(src/app_icon.cpp PROPERTIES OBJECT_DEPENDS "${APP_ICON_HEADER}")
 add_executable(itf-collection
     src/main.cpp
     src/setup_events.cpp
     src/setup_logic.cpp
     src/setup_files.cpp
+    src/app_icon.cpp
     src/setup_process.cpp
     src/setup_headless.cpp
     src/setup_wizard.cpp
@@ -44,7 +56,7 @@ add_executable(itf-collection
     ${RUI_THIRD}/imgui/backends/imgui_impl_sdl3.cpp
     ${RUI_THIRD}/imgui/backends/imgui_impl_opengl3.cpp
 )
-target_include_directories(itf-collection PRIVATE src ${RUI_THIRD} ${RUI_THIRD}/imgui ${JSON11_DIR})
+target_include_directories(itf-collection PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated" ${RUI_THIRD} ${RUI_THIRD}/imgui ${JSON11_DIR})
 target_link_libraries(itf-collection PRIVATE SDL3::SDL3 OpenGL::GL ZLIB::ZLIB)
 if(UNIX AND NOT APPLE AND NOT ANDROID)
     # Release-ZIP: SDL3 liegt neben dem Launcher unter lib/ (tools/make_release.py).
@@ -53,6 +65,9 @@ if(UNIX AND NOT APPLE AND NOT ANDROID)
 endif()
 if(WIN32)
     set_target_properties(itf-collection PROPERTIES WIN32_EXECUTABLE ON)
+    # EXE-Icon für Explorer und Desktop-Verknüpfung.
+    enable_language(RC)
+    target_sources(itf-collection PRIVATE src/itf-collection.rc)
 endif()
 
 # Schriften neben die EXE (OFL, siehe recomp-ui/assets/common/fonts).
@@ -83,9 +98,9 @@ target_link_libraries(launcher_texture_import_test PRIVATE ZLIB::ZLIB)
 
 # Setup-Assistent: Logik ohne Oberfläche (Ereignisse, Befehle, Dateien).
 add_executable(launcher_setup_test tests/test_setup.cpp src/setup_events.cpp src/setup_logic.cpp src/setup_files.cpp
-               src/setup_process.cpp src/setup_python.cpp src/sha256.cpp src/zip_reader.cpp src/setup_download.cpp
+               src/app_icon.cpp src/setup_process.cpp src/setup_python.cpp src/sha256.cpp src/zip_reader.cpp src/setup_download.cpp
                ${JSON11_DIR}/json11.cpp)
-target_include_directories(launcher_setup_test PRIVATE src ${JSON11_DIR})
+target_include_directories(launcher_setup_test PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated" ${JSON11_DIR})
 target_link_libraries(launcher_setup_test PRIVATE SDL3::SDL3 ZLIB::ZLIB)
 if(WIN32)
     # Verknüpfung auf dem Desktop (IShellLinkW), Python-Download (WinHTTP).

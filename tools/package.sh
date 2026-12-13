@@ -121,8 +121,7 @@ if [ "$APPIMAGE_OUT" -eq 1 ]; then
     cp -L "$sdl" "$APPDIR/usr/lib/"
     install -m 0755 "$ROOT/tools/appimage/AppRun" "$APPDIR/AppRun"
     install -m 0644 "$ROOT/tools/appimage/itf-collection.desktop" "$APPDIR/"
-    # Vorläufiges Icon aus dem Framework, bis es ein eigenes gibt.
-    install -m 0644 "$ROOT/games/itf1996/assets/psxrecomp.png" "$APPDIR/itf-collection.png"
+    install -m 0644 "$ROOT/launcher/assets/itf-collection.png" "$APPDIR/itf-collection.png"
     ln -s itf-collection.png "$APPDIR/.DirIcon"
     ARCH=x86_64 "$TOOL" --appimage-extract-and-run "$APPDIR" "$IMG" >/dev/null
     rm -rf "$APPDIR"

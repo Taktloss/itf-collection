@@ -69,9 +69,12 @@ find "$W/classes" -name '*.class' > "$W/classes.txt"
 echo "== APK: Manifest und Spieldateien"
 AAPT_EXTRA=()
 [ "${ITF_ANDROID_DEBUGGABLE:-0}" = 1 ] && AAPT_EXTRA+=(--debug-mode)
+# Ressourcen: nur das App-Icon (android/res, Quelle docs/logo).
+rm -f "$W/res.zip"
+"$BT/aapt2" compile --dir "$ROOT/android/res" -o "$W/res.zip"
 "$BT/aapt2" link -o "$W/base.apk" --manifest "$ROOT/android/AndroidManifest.xml" \
     -I "$JAR" --min-sdk-version 29 --target-sdk-version 36 -A "$STAGE/assets" \
-    "${AAPT_EXTRA[@]}"
+    "${AAPT_EXTRA[@]}" "$W/res.zip"
 ( cd "$W/dex" && zip -q "$W/base.apk" classes.dex )
 
 echo "== APK: Bibliotheken (unkomprimiert, 16-KB-ausgerichtet)"
