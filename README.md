@@ -1,4 +1,13 @@
-# International Track & Field Collection
+<h1 align="center">
+  <img src="docs/logo/banner.svg" alt="ITF Collection – International Track &amp; Field 1 + 2, natively recompiled" width="820">
+</h1>
+
+<p align="center">
+  <a href="https://github.com/Taktloss/itf-collection/releases/latest"><img src="https://img.shields.io/github/v/release/Taktloss/itf-collection?color=f26b38&label=release" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20Android-1c3264" alt="Platforms: Linux, Windows, Android">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-7fb4ff" alt="License: MIT"></a>
+  <a href="https://github.com/RetroPortingToolKit/psxrecomp"><img src="https://img.shields.io/badge/built%20with-psxrecomp-0b1330" alt="Built with psxrecomp"></a>
+</p>
 
 The two PS1 games **International Track & Field** (Konami, 1996) and **International Track & Field 2** (1999, released in the US as *International Track & Field 2000*) as **native programs** for Linux, Windows and Android. A shared launcher starts both games.
 

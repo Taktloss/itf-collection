@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320">
+  <defs><linearGradient id="bannerbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14254d"/><stop offset="1" stop-color="#070d22"/></linearGradient></defs>
+  <rect width="1200" height="320" rx="28" fill="url(#bannerbg)"/>
+  <g transform="translate(40,40) scale(0.46875)">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#1c3264"/>
+      <stop offset="1" stop-color="#0b1330"/>
+    </linearGradient>
+    <linearGradient id="track" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#c8341f"/>
+      <stop offset="1" stop-color="#f26b38"/>
+    </linearGradient>
+    <linearGradient id="runner" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#ffe08a"/>
+    </linearGradient>
+    <clipPath id="clip"><rect width="512" height="512" rx="104"/></clipPath>
+  </defs>
+  <g clip-path="url(#clip)">
+    <rect width="512" height="512" fill="url(#bg)"/>
+    <!-- Laufbahn: konzentrische Bögen -->
+    <circle cx="560" cy="1128" r="800" fill="url(#track)"/>
+    <g fill="none" stroke="#ffffff" stroke-width="5" opacity="0.9">
+      <circle cx="560" cy="1128" r="770"/>
+      <circle cx="560" cy="1128" r="735"/>
+      <circle cx="560" cy="1128" r="700"/>
+    </g>
+    <circle cx="560" cy="1128" r="665" fill="#0b1330" opacity="0.35"/>
+    <!-- Tempolinien -->
+    <g stroke="#7fb4ff" stroke-width="14" stroke-linecap="round" opacity="0.8">
+      <line x1="56" y1="166" x2="150" y2="166"/>
+      <line x1="84" y1="212" x2="176" y2="212"/>
+      <line x1="56" y1="258" x2="132" y2="258"/>
+    </g>
+    <!-- Läufer-Piktogramm -->
+    <g fill="none" stroke="url(#runner)" stroke-width="36" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="300,186 252,276"/>
+      <polyline points="292,196 342,232 380,196"/>
+      <polyline points="286,198 236,206 206,248"/>
+      <polyline points="252,276 322,300 312,372"/>
+      <polyline points="252,276 214,334 150,352"/>
+    </g>
+    <circle cx="326" cy="136" r="34" fill="#ffffff"/>
+  </g>
+  </g>
+  <text x="316" y="150" font-family="Inter Display" font-weight="900" font-size="92" fill="#ffffff" letter-spacing="1">ITF <tspan fill="#f26b38">COLLECTION</tspan></text>
+  <text x="316" y="207" font-family="Inter Display" font-weight="500" font-size="27" fill="#b9c9ea">International Track &amp; Field 1 + 2 · natively recompiled</text>
+  <text x="316" y="243" font-family="Inter Display" font-weight="500" font-size="23" fill="#7fb4ff">Linux · Windows · Android</text>
+</svg>
