@@ -19,12 +19,12 @@ The user interface (launcher, setup wizard, game menu) is currently in German. U
 
 ## Download
 
-**Latest release: [ITF Collection 0.9.0](https://github.com/Taktloss/itf-collection/releases/latest)**
+**Latest release: [ITF Collection 0.10.0](https://github.com/Taktloss/itf-collection/releases/latest)**
 
 | Platform | Package |
 |---|---|
-| Linux x86_64 | [ITF-Collection-0.9.0-linux-x64.zip](https://github.com/Taktloss/itf-collection/releases/download/v0.9.0/ITF-Collection-0.9.0-linux-x64.zip) |
-| Windows x86_64 | [ITF-Collection-0.9.0-windows-x64.zip](https://github.com/Taktloss/itf-collection/releases/download/v0.9.0/ITF-Collection-0.9.0-windows-x64.zip) |
+| Linux x86_64 | [ITF-Collection-0.10.0-linux-x64.zip](https://github.com/Taktloss/itf-collection/releases/download/v0.10.0/ITF-Collection-0.10.0-linux-x64.zip) |
+| Windows x86_64 | [ITF-Collection-0.10.0-windows-x64.zip](https://github.com/Taktloss/itf-collection/releases/download/v0.10.0/ITF-Collection-0.10.0-windows-x64.zip) |
 | Android | built by the setup wizard on Linux from your own disc (see [Android](#android)) |
 
 Unpack, start `itf-collection` and follow the setup wizard; see [Usage](#usage). All releases: [Releases](https://github.com/Taktloss/itf-collection/releases).
