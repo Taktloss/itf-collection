@@ -20,12 +20,12 @@ struct MenuEntry {
 };
 
 struct MenuRow {
-    enum Kind { Section, Choice, Slider, Button, Info, Keys } kind = Info;
+    enum Kind { Section, Choice, Slider, Button, Info, Keys, Progress } kind = Info;
     std::string id, label;
     std::string value, value2;  // Keys: zwei Felder (Spieler 1 und 2)
     std::string help;
     bool enabled = true;
-    float fraction = 0;  // Slider 0..1
+    float fraction = 0;  // Slider, Progress: 0..1
 };
 
 struct MenuTab {
@@ -35,7 +35,7 @@ struct MenuTab {
 
 struct MenuModel {
     std::vector<MenuEntry> home;
-    std::vector<MenuTab> tabs;
+    std::vector<MenuTab> tabs;  // nur einer: Seite ohne Reiterwechsel
     std::vector<std::pair<std::string, std::string>> status;  // unten links
     std::string title;        // nicht leer: Spielmenü über dem laufenden Bild
     std::string message;      // letzte Meldung, statt der Zeilenerklärung

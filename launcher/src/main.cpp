@@ -27,7 +27,7 @@
 //                  setup_logic.h); Spiele dann zuerst unter <projekt>/play/games
 //   --setup-page <n>  Assistent auf Seite n öffnen, Disc-Felder aus der
 //                  Installation, Arbeit der Seite starten (Tests, Bildschirmfotos)
-//   --android-page <n>  Ablauf „Android-APK bauen“ auf Seite n öffnen
+//   --android-page <n>  Seite „Android-App“ öffnen (2: Fenster für Werkzeuge)
 //                  (1 Werkzeuge, 2 Bauen, 3 Aufs Handy; Tests, Bildschirmfotos)
 //   --menu-page <n>  Einstellungen auf Reiter n öffnen (0 Bild … 4 Spiele; Bildschirmfotos)
 //   --window <b>x<h>  Fenstergröße (Standard 1280x720; Tests)
@@ -416,13 +416,15 @@ std::vector<PadInfo> connected_pads() {
     return out;
 }
 
-bool disc_ready(const GameEntry& g) {
+// Vorhandene Disc des Spiels, sonst leer.
+std::string disc_path(const GameEntry& g) {
     std::string disc = read_disc_cfg(g.exe_dir);
-    if (file_exists(disc)) return true;
+    if (file_exists(disc)) return disc;
     std::string own;
     text_file_read(g.exe_dir + "settings.toml", own);
     disc = ini_get(own, "disc", "path");
-    return disc.size() > 2 && file_exists(disc.substr(1, disc.size() - 2));
+    if (disc.size() > 2) disc = disc.substr(1, disc.size() - 2);
+    return file_exists(disc) ? disc : "";
 }
 
 constexpr const char* kWideValues[] = {"", "16:9", "16:10", "auto"};
@@ -456,7 +458,8 @@ bool wide_choose(const std::vector<GameEntry>& games, int index) {
 
 struct MenuExtras {
     bool project = false;    // Quellpaket: Einrichten möglich
-    bool android = false;    // APK-Bau möglich
+    const AndroidView* android = nullptr;  // Seite „Android-App“, nur Linux mit Quellpaket
+    bool android_page = false;             // ist gerade offen
     bool tex_busy = false;
     size_t tex_done = 0, tex_total = 0;
     int wide = 0;
@@ -482,6 +485,7 @@ MenuModel menu_model(const MenuApp& a, const std::vector<GameEntry>& games, cons
                           !ok ? "einrichten" : x.discs[i] ? g.meta->year : "Disc fehlt", !ok});
     }
     m.home.push_back({"settings", "EINSTELLUNGEN", ""});
+    if (x.android) m.home.push_back({"android", "ANDROID-APP", x.android->building ? "wird gebaut" : ""});
     m.home.push_back({"quit", "BEENDEN", ""});
 
     auto choice = [&](const Setting& s) {
@@ -546,16 +550,11 @@ MenuModel menu_model(const MenuApp& a, const std::vector<GameEntry>& games, cons
         setup.rows.push_back({K::Section, "", "Einrichten"});
         setup.rows.push_back({K::Button, "wizard", "Spiel hinzufügen oder neu bauen", "Assistent öffnen", "",
                               "Prüft deine Disc und baut das Spiel daraus.", !x.tex_busy});
-#ifndef _WIN32
-        // Nur Linux: die APK baut tools/itf_android.py mit Android-NDK.
-        setup.rows.push_back({K::Button, "android", "App für Android", "APK bauen", "",
-                              x.android ? "Baut eine APK mit deinen eingerichteten Spielen." : "Erst ein Spiel einrichten.",
-                              x.android && !x.tex_busy});
-#endif
     }
     m.tabs = {picture, control, keys};
     if (!tex.rows.empty()) m.tabs.push_back(tex);
     if (!setup.rows.empty()) m.tabs.push_back(setup);
+    if (x.android && x.android_page) m.tabs = {android_page(*x.android)};
 
     m.status.push_back({"SPIELE", ready == 1 ? "1 bereit" : std::to_string(ready) + " bereit"});
     m.status.push_back({"SPIELER 1", setting_label(device_setting(0, x.pads, a.settings), a.settings)});
@@ -715,26 +714,40 @@ int main(int argc, char** argv) {
     app.config_dir = opt.config_dir;
     MenuState menu;
     MenuExtras extras;
+    AndroidApp android;
+#ifndef _WIN32
+    // Die APK baut tools/itf_android.py mit dem Android-NDK, nur unter Linux.
+    if (!project_root.empty()) extras.android = &android.view;
+#endif
     // Was auf der Platte steht, nur bei Änderungen lesen, nicht in jedem Bild.
     auto refresh_menu = [&]() {
         menu_reload(app, games);
         extras.project = !project_root.empty();
-        extras.android = !project_root.empty() && android_games_ready(project_root);
         extras.wide = wide_index(games);
         extras.pads = connected_pads();
         extras.discs.clear();
-        for (const auto& g : games) extras.discs.push_back(!g.exe_path.empty() && disc_ready(g));
+        std::vector<AndroidGame> apps;
+        for (const auto& g : games) {
+            const std::string disc = g.exe_path.empty() ? "" : disc_path(g);
+            extras.discs.push_back(!disc.empty());
+            if (!g.exe_path.empty()) apps.push_back({g.meta->id, g.meta->title, disc, !disc.empty()});
+        }
+        android_set_games(android, apps);
     };
     refresh_menu();
     if (opt.menu_page >= 0) menu.page = opt.menu_page;
-
     Wizard wizard;
-    AndroidWizard android;
     WizardContext wctx;
     wctx.root = project_root;
     wctx.exe_path = base_dir + "itf-collection" + exe_suffix();
     wctx.window = window;
     wctx.scale = scale;
+    auto open_android = [&]() {
+        extras.android_page = true;
+        menu.page = 0;
+        menu.mark = -1;
+        android_enter(android, wctx);
+    };
 
     int frame = 0;
     bool running = true;
@@ -759,10 +772,9 @@ int main(int argc, char** argv) {
         // einzige Spiel direkt (Phase 7b).
         int ready = 0;
         for (const auto& g : games) ready += g.exe_path.empty() ? 0 : 1;
-        if (opt.android_page >= 1 && opt.android_page <= 3) {
-            android_open(android, wctx);
-            if (!android.open) SDL_Log("itf-collection: Android: kein Spiel eingerichtet");
-            else if (opt.android_page > 1) android_goto(android, (AndroidStep)(opt.android_page - 1));
+        if (opt.android_page >= 1 && ready > 0 && extras.android) {
+            open_android();
+            android.tools_open = opt.android_page == 2;
         } else if (ready == 0 || opt.setup_page >= 0) {
             // Ohne Spiel führt der Assistent durch das Setup.
             wizard_open(wizard, wctx, opt.setup_page >= 0);
@@ -807,7 +819,8 @@ int main(int argc, char** argv) {
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
 
-        const bool assistant = android.open || wizard.open;
+        android_update(android, extras.android_page);
+        const bool assistant = android.tools_open || wizard.open;
         if (assistant) {
             ImVec2 pos, size;
             menu_backdrop(art, &pos, &size);
@@ -819,10 +832,9 @@ int main(int argc, char** argv) {
                              ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
             ImGui::PopStyleVar();
         }
-        if (android.open) {
-            if (android_draw(android, font_title)) {
-                android_shutdown(android);
-                android.open = false;
+        if (android.tools_open) {
+            if (android_draw_tools(android, font_title)) {
+                android.tools_open = false;
                 menu.wait_release = true;
             }
         } else if (wizard.open) {
@@ -846,7 +858,7 @@ int main(int argc, char** argv) {
                 presets_refresh(presets, opt.config_dir);
                 refresh_menu();
                 menu = MenuState();
-                if (to_android) android_open(android, wctx);
+                if (to_android && extras.android) open_android();
             }
         } else {
             // Fertigen Import abholen, gewählte Quelle starten.
@@ -871,10 +883,13 @@ int main(int argc, char** argv) {
             extras.tex_total = tex.total;
             if (app.capture_player >= 0 && SDL_GetTicks() > app.capture_until) app.capture_player = -1;
 
+            if (!android.message.empty()) app.message.swap(android.message), android.message.clear();
             const MenuModel model = menu_model(app, games, presets, tex.present, extras);
             if (menu.page >= (int)model.tabs.size()) menu.page = -1;
             const int page = menu.page, mark = menu.mark, home = menu.home_mark;
             const MenuEvent act = menu_draw(menu, model, art);
+            const bool on_android = extras.android_page;
+            if (menu.page < 0) extras.android_page = false;
             // Meldung und Rückfrage gelten nur, bis man weitergeht.
             if (act.type != MenuEvent::None || page != menu.page || mark != menu.mark || home != menu.home_mark)
                 app.message.clear();
@@ -890,6 +905,10 @@ int main(int argc, char** argv) {
             } else if (act.type == MenuEvent::Slide && id == "volume") {
                 const std::string next = volume_set(app.settings, (int)(act.fraction * 20 + .5f) * 5);
                 if (next != app.settings) { app.settings = next; menu_store(app); }
+            } else if (act.type == MenuEvent::Change && on_android) {
+                android_device_step(android.view, act.dir);
+            } else if (act.type == MenuEvent::Activate && on_android) {
+                android_action(android, id);
             } else if (act.type == MenuEvent::Change) {
                 if (id == "preset") {
                     const int n = (int)presets.presets.size();
@@ -915,10 +934,13 @@ int main(int argc, char** argv) {
                 } else if (id == "settings") {
                     menu.page = 0;
                     menu.mark = -1;
+                } else if (id == "android") {
+                    open_android();
+                } else if (android.view.building && (id == "wizard" || id.rfind("play:", 0) == 0 || id.rfind("old:", 0) == 0)) {
+                    // Das Spiel blockiert dieses Fenster, der Assistent baut in dieselben Ordner.
+                    app.message = "Die Android-App wird noch gebaut. Bitte warten oder dort abbrechen.";
                 } else if (id == "wizard" || (id.rfind("play:", 0) == 0 && games[game].exe_path.empty())) {
                     wizard_open(wizard, wctx, true);
-                } else if (id == "android") {
-                    android_open(android, wctx);
                 } else if (id.rfind("play:", 0) == 0 || id.rfind("old:", 0) == 0) {
                     pending_launch = game;
                     // Ohne Disc fragt das alte Fenster danach.

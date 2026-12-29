@@ -734,3 +734,9 @@ Entwurf: `docs/superpowers/specs/2026-12-09-setup-assistent-design.md`, Entschei
 - Nach einem Spiel muss der Launcher `io.ClearInputKeys()` rufen: Das Loslassen der Starttaste ging an `run_game`, ImGui hielt sie sonst für gedrückt und das Menü blieb gesperrt.
 - Eigene Launcher-Tests immer mit `--games-dir`, `--games-root` **und** `--config-dir` auf Testordner. Ohne `--games-root` findet er auch die Spiele unter `games/*/build-release` und ändert deren Einstellungen.
 - Geprüft: `launcher_menu_test`, `launcher_game_menu_test` (echte SDL-Ereignisse, auch Gamepad, gegen eine nachgebaute Runtime), beide Spiele unter Xvfb mit Tastatur und Maus. Ungeprüft: echtes Gamepad, echtes Windows.
+
+### Seite „Android-App“ (2026-12-29)
+- Aufbau `launcher/src/android_page.*` (ohne Prozesse, getestet in `launcher_menu_test`), Ablauf `launcher/src/setup_android.*`. Zeilen dürfen beim Bauen weder dazukommen noch wegfallen, sonst springt der Zeiger.
+- Gerätename: `ro.product.marketname` (Xiaomi), sonst `ro.product.model`. Gesucht wird alle 3 s, nur solange die Seite offen ist.
+- Die SDL3-Quelle findet `itf_android.py` jetzt auch unter `~/.cache/itf-collection/src` (Standardort von `build_all.py`).
+- Geprüft: Launcher unter Xvfb mit echtem Bau beider Spiele und Abbruch; Kopieren und Installieren mit nachgestelltem adb. Ungeprüft: Kopieren auf ein echtes Gerät über die Seite.

@@ -328,6 +328,43 @@ class AndroidBuildTest(unittest.TestCase):
         self.assertNotIn("--itf2000", argv)
         self.assertIn({"event": "skip", "id": "itf2000", "reason": "Disc fehlt"}, self.events)
 
+    def test_build_given_discs_replace_setup_games(self):
+        """Der Launcher kennt auch Spiele außerhalb von play/games."""
+        for gid in ("itf1996", "itf2000"):
+            (self.root / f"play/games/{gid}/disc.cfg").unlink()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = itf_android.main(["build", "--itf2000", str(self.discs["itf2000"])], root=self.root, env=self.env)
+        self.assertEqual(code, 0, out.getvalue())
+        argv = json.loads(self.call.read_text())["argv"]
+        self.assertEqual(argv[argv.index("--itf2000") + 1], str(self.discs["itf2000"]))
+        self.assertNotIn("--itf1996", argv)
+
+    def test_build_given_disc_missing(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(itf_android.main(["build", "--itf1996", str(self.tmp / "weg.cue")],
+                                              root=self.root, env=self.env), 1)
+        self.assertFalse(self.call.exists())
+
+    def test_default_jobs_follow_free_memory(self):
+        gb = 1024 * 1024
+        self.assertEqual(itf_android.default_jobs(f"MemTotal: 1 kB\nMemAvailable: {6 * gb} kB\n", 16), 4)
+        self.assertEqual(itf_android.default_jobs(f"MemAvailable: {60 * gb} kB\n", 16), 16)
+        self.assertEqual(itf_android.default_jobs("MemAvailable: 100 kB\n", 16), 1)
+        self.assertEqual(itf_android.default_jobs("", 16), 0)
+
+    def test_sdl3_from_user_cache(self):
+        cache = self.tmp / "home/.cache/itf-collection/src/SDL3-3.4.10"
+        cache.mkdir(parents=True)
+        env = {"HOME": str(self.tmp / "home")}
+        own = self.root / ".tools/src/SDL3-3.4.10"
+        self.assertEqual(itf_android.sdl3_dir(self.root, env), own)
+        (cache / "CMakeLists.txt").write_text("x")
+        self.assertEqual(itf_android.sdl3_dir(self.root, env), cache)
+        own.mkdir(parents=True)
+        (own / "CMakeLists.txt").write_text("x")
+        self.assertEqual(itf_android.sdl3_dir(self.root, env), own)
+
     def test_build_no_disc_exit1(self):
         for d in self.discs.values():
             d.unlink()
@@ -383,7 +420,12 @@ case "$1" in
 devices) [ -n "$FAKE_ADB_DEVFAIL" ] && { echo "$FAKE_ADB_DEVFAIL" >&2; exit 1; }
     [ -n "$FAKE_ADB_DEVICES" ] && { printf "$FAKE_ADB_DEVICES"; exit 0; }
     printf 'List of devices attached\\nAAA111\\tdevice\\n\\nBBB222\\tunauthorized\\nCCC333\\toffline\\n' ;;
--s) [ -n "$FAKE_ADB_FAIL" ] && { echo "Performing Streamed Install"; echo "adb: failed to install x.apk: Failure [$FAKE_ADB_FAIL: Package org.itfcollection.app signatures do not match]"; exit 1; }
+-s) case "$3 $4" in
+    "shell getprop") [ "$5" = ro.product.marketname ] && echo "$FAKE_ADB_MARKET"; [ "$5" = ro.product.model ] && echo "Pixel 9"; exit 0 ;;
+    "shell stat") echo "${FAKE_ADB_SIZE:-3}"; exit 0 ;;
+    push*) [ -n "$FAKE_ADB_FAIL" ] && { echo "adb: error: $FAKE_ADB_FAIL" >&2; exit 1; }; exit 0 ;;
+    esac
+    [ -n "$FAKE_ADB_FAIL" ] && { echo "Performing Streamed Install"; echo "adb: failed to install x.apk: Failure [$FAKE_ADB_FAIL: Package org.itfcollection.app signatures do not match]"; exit 1; }
     echo "Performing Streamed Install"; echo "Success" ;;
 esac
 """
@@ -399,7 +441,7 @@ class AndroidAdbTest(unittest.TestCase):
         self.adb.write_text(FAKE_ADB)
         self.adb.chmod(0o755)
         self.env = dict(os.environ, ANDROID_HOME=str(sdk), HOME=str(self.tmp / "home"))
-        for k in ("FAKE_ADB_FAIL", "FAKE_ADB_DEVFAIL", "FAKE_ADB_DEVICES"):
+        for k in ("FAKE_ADB_FAIL", "FAKE_ADB_DEVFAIL", "FAKE_ADB_DEVICES", "FAKE_ADB_SIZE", "FAKE_ADB_MARKET"):
             self.env.pop(k, None)
         apk = self.root / "play/android/ITF-Collection.apk"
         apk.parent.mkdir(parents=True)
@@ -447,6 +489,29 @@ class AndroidAdbTest(unittest.TestCase):
         self.assertEqual(devs[1]["hint"], "Am Handy die USB-Debugging-Anfrage bestätigen.")
         self.assertEqual(devs[2]["hint"], "Handy neu verbinden.")
 
+    def test_devices_have_names(self):
+        devs = [l for l in self.cli("devices")[1] if l["event"] == "device"]
+        self.assertEqual([d["name"] for d in devs], ["Pixel 9", "", ""])
+        self.env["FAKE_ADB_MARKET"] = "Xiaomi Pad 6"
+        devs = [l for l in self.cli("devices")[1] if l["event"] == "device"]
+        self.assertEqual(devs[0]["name"], "Xiaomi Pad 6")
+
+    def test_push_to_download(self):
+        code, _ = self.cli("push", "--serial", "AAA111")
+        self.assertEqual(code, 0)
+        calls = (self.adb.parent / "adb_calls.txt").read_text().splitlines()
+        self.assertIn(f"-s AAA111 push {self.apk} /sdcard/Download/ITF-Collection.apk", calls)
+
+    def test_push_incomplete_or_failed(self):
+        self.env["FAKE_ADB_SIZE"] = "2"
+        code, lines = self.cli("push", "--serial", "AAA111")
+        self.assertEqual(code, 1)
+        self.assertIn("unvollständig", lines[0]["message"])
+        self.env["FAKE_ADB_FAIL"] = "No space left on device"
+        code, lines = self.cli("push", "--serial", "AAA111")
+        self.assertEqual(code, 1)
+        self.assertIn("No space left", lines[0]["message"])
+
     def test_install_ok(self):
         code, lines = self.cli("install", "--serial", "AAA111")
         self.assertEqual(code, 0)
@@ -463,6 +528,10 @@ class AndroidAdbTest(unittest.TestCase):
     def test_install_other_failure(self):
         self.assertEqual(itf_android.install_error("adb: failed to install a.apk: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]"),
                          "Installation fehlgeschlagen: INSTALL_FAILED_INSUFFICIENT_STORAGE")
+
+    def test_install_restricted_points_to_copy(self):
+        self.assertIn("Download kopieren", itf_android.install_error(
+            "adb: failed to install a.apk: Failure [INSTALL_FAILED_USER_RESTRICTED: Install canceled by user]"))
 
     def test_adb_missing(self):
         self.adb.unlink()

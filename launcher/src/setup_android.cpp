@@ -1,7 +1,6 @@
 // setup_android.cpp – siehe setup_android.h.
 #include "setup_android.h"
 
-#include "games.h"
 #include "setup_logic.h"
 
 #include "imgui.h"
@@ -9,7 +8,6 @@
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
-#include <fstream>
 
 namespace fs = std::filesystem;
 
@@ -17,62 +15,48 @@ namespace {
 
 const ImVec4 kGreen(0.40f, 0.85f, 0.45f, 1.0f);
 const ImVec4 kRed(0.95f, 0.40f, 0.35f, 1.0f);
-constexpr size_t kLogLines = 500;
-const char* const kStepNames[] = {"Werkzeuge", "Bauen", "Aufs Handy"};
+constexpr Uint64 kDevicesEvery = 3000;  // ms
 
-std::unique_ptr<SetupProcess> start(AndroidWizard& a, const std::vector<std::string>& args,
+std::unique_ptr<SetupProcess> start(AndroidApp& a, const std::vector<std::string>& args,
                                     const std::string& log = "", bool stdin_pipe = false) {
     auto p = std::make_unique<SetupProcess>();
     if (!p->start(android_cmd(a.python, a.ctx.root, args), a.ctx.root, log, stdin_pipe)) return nullptr;
     return p;
 }
 
-std::string first_line(const fs::path& p) {
-    std::ifstream f(p);
-    std::string line;
-    std::getline(f, line);
-    while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
-    return line;
+std::string apk_path(const AndroidApp& a) { return a.ctx.root + "/play/android/ITF-Collection.apk"; }
+
+// „heute 11:43, 89 MB“; leer ohne APK.
+std::string apk_text(const std::string& path) {
+    SDL_PathInfo info;
+    SDL_DateTime at, now;
+    SDL_Time ticks = 0;
+    if (!SDL_GetPathInfo(path.c_str(), &info) || info.type != SDL_PATHTYPE_FILE) return "";
+    if (!SDL_TimeToDateTime(info.modify_time, &at, true) || !SDL_GetCurrentTime(&ticks) ||
+        !SDL_TimeToDateTime(ticks, &now, true)) return "vorhanden";
+    char day[32], text[96];
+    if (at.year == now.year && at.month == now.month && at.day == now.day) std::snprintf(day, sizeof(day), "heute");
+    else std::snprintf(day, sizeof(day), "%02d.%02d.%d", at.day, at.month, at.year);
+    std::snprintf(text, sizeof(text), "%s %02d:%02d, %.0f MB", day, at.hour, at.minute, info.size / 1e6);
+    return text;
 }
 
-void load_games(AndroidWizard& a) {
-    a.games.clear();
-    std::error_code ec;
-    for (int i = 0; i < kGameCount; i++) {
-        const fs::path cfg = fs::u8path(a.ctx.root) / "play" / "games" / kGames[i].id / "disc.cfg";
-        if (!fs::is_regular_file(cfg, ec)) continue;
-        AndroidGame g;
-        g.id = kGames[i].id;
-        g.title = kGames[i].title;
-        g.disc = first_line(cfg);
-        g.disc_present = !g.disc.empty() && fs::is_regular_file(fs::u8path(g.disc), ec);
-        a.games.push_back(g);
-    }
-    bool writable = false;
-    probe_root(a.ctx.root, &a.free_bytes, &writable);
-}
-
-bool missing_has(const AndroidWizard& a, const char* id) {
+bool missing_has(const AndroidApp& a, const char* id) {
     for (const auto& m : a.missing)
         if (m.id == id) return true;
     return false;
 }
 
-void start_check(AndroidWizard& a) {
+void start_check(AndroidApp& a) {
     a.missing.clear();
-    a.checked = false;
+    a.view.checked = false;
     a.check_code = -1;
     a.check_error.clear();
     a.check_proc = start(a, {"check"});
     if (!a.check_proc) a.check_error = "tools/itf_android.py ließ sich nicht starten";
 }
 
-void push_log(AndroidWizard& a, const std::string& line) {
-    a.log.push_back(line);
-    while (a.log.size() > kLogLines) a.log.pop_front();
-}
-
-void start_next_fetch(AndroidWizard& a) {
+void start_next_fetch(AndroidApp& a) {
     if (a.fetch_queue.empty()) {
         start_check(a);
         return;
@@ -88,7 +72,7 @@ void start_next_fetch(AndroidWizard& a) {
     }
 }
 
-void update_tools(AndroidWizard& a) {
+void update_tools(AndroidApp& a) {
     if (a.check_proc) {
         for (const auto& e : a.check_proc->poll()) {
             if (e.kind == EventKind::Missing) a.missing.push_back(e);
@@ -103,7 +87,10 @@ void update_tools(AndroidWizard& a) {
             }
             a.sdk_own = a.sdk_path.empty() || a.sdk_path == a.ctx.root + "/.tools/android";
             a.check_proc.reset();
-            a.checked = true;
+            a.view.checked = true;
+            a.view.tools_ok = a.check_code == 0;
+            a.view.tools_missing = a.check_error;
+            for (const auto& m : a.missing) a.view.tools_missing += (a.view.tools_missing.empty() ? "" : ", ") + m.name;
             if (missing_has(a, "android-license") && a.license_text.empty() && !a.license_proc)
                 a.license_proc = start(a, {"license"});
         }
@@ -142,115 +129,115 @@ void update_tools(AndroidWizard& a) {
     }
 }
 
-void start_build(AndroidWizard& a) {
+void start_build(AndroidApp& a) {
+    AndroidView& v = a.view;
     std::vector<std::string> args = {"build"};
-    if (a.skip_hash) args.push_back("--skip-hash-check");
-    for (auto& g : a.games) g.phase.clear(), g.done = g.total = 0;
-    a.log.clear();
-    a.build_finished = a.build_cancelled = false;
-    a.build_code = -1;
-    a.build_error.clear();
+    if (v.wrong_disc) args.push_back("--skip-hash-check");
+    for (auto& g : v.games) {
+        g.phase.clear();
+        g.done = g.total = 0;
+        if (g.disc_present) args.insert(args.end(), {"--" + g.id, g.disc});
+    }
+    v.build_failed = v.wrong_disc = v.stopping = false;
+    v.build_error.clear();
     std::error_code ec;
     fs::create_directories(fs::u8path(a.ctx.root + "/play/android"), ec);
     a.build_proc = start(a, args, a.ctx.root + "/play/android/build.log", true);
-    if (!a.build_proc) {
-        a.build_error = "tools/itf_android.py ließ sich nicht starten";
-        a.build_finished = true;
-        a.build_code = 1;
-    }
+    v.building = a.build_proc != nullptr;
+    if (!v.building) a.message = "tools/itf_android.py ließ sich nicht starten";
 }
 
-AndroidGame* game_by_id(AndroidWizard& a, const std::string& id) {
-    for (auto& g : a.games)
-        if (g.id == id) return &g;
-    return nullptr;
-}
-
-void update_build(AndroidWizard& a) {
+void update_build(AndroidApp& a) {
     if (!a.build_proc) return;
+    AndroidView& v = a.view;
     for (const auto& e : a.build_proc->poll()) {
-        AndroidGame* g = game_by_id(a, e.game);
-        if (e.type == "apk") {
-            a.apk_path = e.path;
-        } else if (e.type == "skip") {
-            push_log(a, "== " + e.id + ": übersprungen (" + e.reason + ")");
-        } else if (e.kind == EventKind::Phase) {
-            for (auto& o : a.games)
-                if (&o != g && !o.phase.empty() && o.phase != "done") o.phase = "done";
-            if (g) g->phase = e.phase, g->done = g->total = 0;
-            push_log(a, "== " + e.game + ": " + e.phase);
-        } else if (e.kind == EventKind::Progress && g) {
-            g->done = e.done;
-            g->total = e.total;
-        } else if (e.kind == EventKind::Error || e.kind == EventKind::Log || e.kind == EventKind::Invalid) {
-            push_log(a, e.message);
+        if (e.kind != EventKind::Phase && e.kind != EventKind::Progress) continue;
+        for (auto& g : v.games) {
+            const bool same = g.id == e.game;
+            if (e.kind == EventKind::Progress) {
+                if (same) g.done = e.done, g.total = e.total;
+            } else if (same) {
+                g.phase = e.phase;
+                g.done = g.total = 0;
+            } else if (!g.phase.empty()) {
+                g.phase = "done";
+            }
         }
     }
     if (a.build_proc->running()) return;
     a.build_proc->wait();
-    a.build_code = a.build_proc->exit_code();
-    a.build_error = a.build_proc->summary().error;
+    const int code = a.build_proc->exit_code();
+    v.build_error = a.build_proc->summary().error;
     a.build_proc.reset();
-    a.build_finished = true;
-    if (a.build_code == 0) {
-        for (auto& g : a.games)
-            if (g.disc_present) g.phase = "done";
-        android_goto(a, AndroidStep::Phone);
+    v.building = false;
+    v.apk = apk_text(apk_path(a));
+    if (code == 0) {
+        a.message = "Die App ist fertig. Jetzt kannst du sie aufs Gerät kopieren.";
+    } else if (v.stopping) {
+        a.message = "Abgebrochen.";
+    } else {
+        v.wrong_disc = code == 3;
+        v.build_failed = !v.wrong_disc;
     }
+    SDL_Log("Android: Bau beendet (Exit %d)", code);
 }
 
-void update_phone(AndroidWizard& a) {
+void update_devices(AndroidApp& a, bool visible) {
+    AndroidView& v = a.view;
     if (a.devices_proc) {
-        for (const auto& e : a.devices_proc->poll()) {
-            if (e.type == "device") a.devices.push_back(e);
-            if (e.type == "hint") a.devices_hint = e.message;
-        }
-        if (!a.devices_proc->running()) {
-            a.devices_proc->wait();
-            if (a.devices_proc->exit_code() != 0) a.devices_error = a.devices_proc->summary().error;
-            a.devices_proc.reset();
-            a.devices_listed = true;
-        }
-    }
-    if (a.install_proc && !a.install_proc->running()) {
-        a.install_proc->poll();
-        a.install_proc->wait();
-        a.install_ok = a.install_proc->exit_code() == 0;
-        a.install_message = a.install_ok ? "Installiert. Die App heißt „ITF Collection“."
-                                         : a.install_proc->summary().error;
-        if (!a.install_ok && a.install_message.empty()) a.install_message = "Installation fehlgeschlagen";
-        a.install_proc.reset();
+        for (const auto& e : a.devices_proc->poll())
+            if (e.type == "device") a.found.push_back({e.serial, e.name, e.state});
+        if (a.devices_proc->running()) return;
+        a.devices_proc->wait();
+        a.devices_proc.reset();
+        v.devices.swap(a.found);
+        v.devices_known = true;
+        a.devices_at = SDL_GetTicks() + kDevicesEvery;
+    } else if (visible && !a.job_proc && v.checked && !missing_has(a, "android-sdk") && SDL_GetTicks() >= a.devices_at) {
+        a.found.clear();
+        a.devices_proc = start(a, {"devices"});
+        a.devices_at = SDL_GetTicks() + kDevicesEvery;
     }
 }
 
-// ---- Seiten -----------------------------------------------------------------
+void start_job(AndroidApp& a, bool copy) {
+    const AndroidDevice* d = android_device(a.view);
+    if (!d || a.job_proc || a.view.building) return;
+    a.job_proc = start(a, {copy ? "push" : "install", "--serial", d->serial});
+    if (!a.job_proc) a.message = "tools/itf_android.py ließ sich nicht starten";
+    else (copy ? a.view.copying : a.view.installing) = true;
+}
 
-void header(ImFont* title, const char* text, int step) {
+void update_job(AndroidApp& a) {
+    if (!a.job_proc) return;
+    a.job_proc->poll();
+    if (a.job_proc->running()) return;
+    a.job_proc->wait();
+    const std::string error = a.job_proc->summary().error;
+    if (a.job_proc->exit_code() != 0) a.message = error.empty() ? "Das hat nicht geklappt." : error;
+    else if (a.view.copying) a.message = "Kopiert. Öffne am Gerät den Ordner Download und tippe ITF-Collection.apk an.";
+    else a.message = "Installiert. Die App heißt ITF Collection.";
+    a.job_proc.reset();
+    a.view.copying = a.view.installing = false;
+}
+
+// ---- Werkzeuge und Lizenz -----------------------------------------------------
+
+}  // namespace
+
+bool android_draw_tools(AndroidApp& a, ImFont* title) {
     ImGui::PushFont(title);
-    ImGui::TextUnformatted(text);
+    ImGui::TextUnformatted("Werkzeuge für die Android-App");
     ImGui::PopFont();
-    ImGui::TextDisabled("Android · Schritt %d von 3", step);
     ImGui::Separator();
-}
-
-const char* phase_label(const std::string& p) {
-    if (p == "generate") return "Code wird aus der Disc erzeugt";
-    if (p == "configure") return "Build wird vorbereitet";
-    if (p == "build") return "Kompilieren";
-    if (p == "android") return "APK wird gepackt";
-    if (p == "done") return "Fertig";
-    return p.empty() ? "Wartet" : p.c_str();
-}
-
-bool page_tools(AndroidWizard& a, ImFont* title) {
-    header(title, "Android-Werkzeuge", 1);
+    if (a.view.checked && a.view.tools_ok) return true;  // alles da
     bool close = false;
     if (a.check_proc) {
         ImGui::ProgressBar(-1.0f * (float)ImGui::GetTime(), ImVec2(-1, 0), "Werkzeuge werden geprüft...");
         return false;
     }
     if (!a.check_error.empty()) ImGui::TextColored(kRed, "Prüfung fehlgeschlagen: %s", a.check_error.c_str());
-    if (a.checked && !a.sdk_own && !a.sdk_path.empty())
+    if (a.view.checked && !a.sdk_own && !a.sdk_path.empty())
         ImGui::TextColored(kGreen, "Android-SDK gefunden: %s", a.sdk_path.c_str());
     int id = 0;
     for (const auto& m : a.missing) {
@@ -318,189 +305,62 @@ bool page_tools(AndroidWizard& a, ImFont* title) {
     if (ImGui::Button("Zurück")) close = true;
     ImGui::SameLine();
     if (ImGui::Button("Erneut prüfen")) start_check(a);
-    ImGui::SameLine();
-    ImGui::BeginDisabled(a.check_code != 0);
-    if (ImGui::Button("Weiter")) android_goto(a, AndroidStep::Build);
-    ImGui::EndDisabled();
     ImGui::EndDisabled();
     return close;
 }
 
-void page_build(AndroidWizard& a, ImFont* title) {
-    header(title, "APK bauen", 2);
-    ImGui::TextWrapped("In die APK kommen die am PC eingerichteten Spiele, gebaut für Handys mit 64-Bit-ARM "
-                       "(arm64-v8a). Das dauert etwa so lange wie das Bauen am PC.");
-    std::vector<std::string> ids;
-    for (const auto& g : a.games)
-        if (g.disc_present) ids.push_back(g.id);
-    if (!ids.empty()) {
-        const unsigned long long need = android_need_bytes(a.ctx.root, ids);
-        ImGui::TextColored(a.free_bytes < need ? kRed : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled),
-                           "Platzbedarf etwa %.1f GB, frei %.1f GB", need / 1e9, a.free_bytes / 1e9);
-    }
-    int usable = 0;
-    for (const auto& g : a.games) {
-        ImGui::TextUnformatted(g.title.c_str());
-        if (!g.disc_present) {
-            ImGui::SameLine();
-            ImGui::TextColored(kRed, "Disc fehlt (%s), wird nicht gebaut", g.disc.c_str());
-            continue;
-        }
-        usable++;
-        char overlay[96];
-        float frac;
-        if (g.phase == "build" && g.total > 0) {
-            std::snprintf(overlay, sizeof(overlay), "%s %d/%d", phase_label(g.phase), g.done, g.total);
-            frac = (float)g.done / g.total;
-        } else {
-            std::snprintf(overlay, sizeof(overlay), "%s", phase_label(g.phase));
-            const bool active = a.build_proc && !g.phase.empty() && g.phase != "done";
-            frac = g.phase == "done" ? 1.0f : active ? -1.0f * (float)ImGui::GetTime() : 0.0f;
-        }
-        ImGui::ProgressBar(frac, ImVec2(-1, 0), overlay);
-    }
-    if (a.build_finished && a.build_code != 0) {
-        ImGui::TextColored(kRed, "%s", a.build_cancelled ? "Abgebrochen." : "Das Bauen ist fehlgeschlagen.");
-        if (!a.build_error.empty()) ImGui::TextWrapped("%s", a.build_error.c_str());
-        if (a.build_code == 3 && !a.skip_hash) {
-            ImGui::TextWrapped("Die Disc passt nicht zur bekannten Prüfsumme (eigener Dump?).");
-            if (ImGui::Button("Trotzdem versuchen")) {
-                a.skip_hash = true;
-                start_build(a);
-            }
-            ImGui::SameLine();
-        }
-        ImGui::TextDisabled("Log: %s/play/android/build.log", a.ctx.root.c_str());
-    }
-    if (a.build_proc) {
-        if (ImGui::Button("Abbrechen")) {
-            a.build_cancelled = true;
-            a.build_proc->stop();
-        }
-    } else {
-        if (ImGui::Button("Zurück")) android_goto(a, AndroidStep::Tools);
-        ImGui::SameLine();
-        ImGui::BeginDisabled(usable == 0);
-        if (ImGui::Button(a.build_finished ? "Erneut bauen" : "Bauen")) start_build(a);
-        ImGui::EndDisabled();
-    }
-    ImGui::SameLine();
-    ImGui::Checkbox("Details anzeigen", &a.show_log);
-    if (a.show_log) {
-        ImGui::BeginChild("log", ImVec2(0, 0), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
-        for (const auto& line : a.log) ImGui::TextUnformatted(line.c_str());
-        if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 4) ImGui::SetScrollHereY(1.0f);
-        ImGui::EndChild();
-    }
+void android_set_games(AndroidApp& a, const std::vector<AndroidGame>& games) {
+    if (!a.view.building) a.view.games = games;
 }
 
-bool page_phone(AndroidWizard& a, ImFont* title) {
-    header(title, "Aufs Handy", 3);
-    const std::string apk = a.apk_path.empty() ? a.ctx.root + "/play/android/ITF-Collection.apk" : a.apk_path;
-    std::error_code ec;
-    if (!fs::is_regular_file(fs::u8path(apk), ec)) {
-        ImGui::TextColored(kRed, "Noch keine APK gebaut.");
-        if (ImGui::Button("Zurück")) android_goto(a, AndroidStep::Build);
-        return false;
-    }
-    ImGui::PushStyleColor(ImGuiCol_Text, kGreen);
-    ImGui::TextWrapped("APK fertig: %s", apk.c_str());
-    ImGui::PopStyleColor();
-    if (ImGui::Button("Ordner öffnen")) SDL_OpenURL(("file://" + a.ctx.root + "/play/android").c_str());
-    ImGui::Spacing();
-    ImGui::TextWrapped("So kommt sie aufs Handy: Die APK-Datei aufs Handy kopieren (Kabel, Cloud oder Nachricht an "
-                       "dich selbst), dort die Installation aus unbekannten Quellen erlauben und die Datei "
-                       "antippen. Die Disc-Datei(en) ebenfalls aufs Handy kopieren: Die App fragt beim ersten Start "
-                       "danach und kopiert sie in ihren Speicher (.chd spart Platz).");
-    ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::TextUnformatted("Per USB installieren (USB-Debugging am Handy eingeschaltet):");
-    ImGui::BeginDisabled(a.devices_proc || a.install_proc);
-    if (ImGui::Button("Geräte suchen")) {
-        a.devices.clear();
-        a.devices_hint.clear();
-        a.devices_error.clear();
-        a.devices_listed = false;
-        a.install_message.clear();
-        a.devices_proc = start(a, {"devices"});
-    }
-    ImGui::EndDisabled();
-    if (!a.devices_error.empty()) ImGui::TextColored(kRed, "%s", a.devices_error.c_str());
-    if (a.devices_listed && !a.devices_hint.empty()) ImGui::TextWrapped("%s", a.devices_hint.c_str());
-    int id = 0;
-    for (const auto& d : a.devices) {
-        ImGui::PushID(id++);
-        ImGui::Text("Gerät %s", d.serial.c_str());
-        ImGui::SameLine();
-        if (d.state == "device") {
-            ImGui::BeginDisabled(a.install_proc != nullptr);
-            if (ImGui::Button("Installieren")) {
-                a.install_serial = d.serial;
-                a.install_message.clear();
-                a.install_proc = start(a, {"install", "--serial", d.serial});
-            }
-            ImGui::EndDisabled();
-        } else {
-            ImGui::TextColored(kRed, "%s", d.hint.c_str());
-        }
-        ImGui::PopID();
-    }
-    if (a.install_proc) ImGui::ProgressBar(-1.0f * (float)ImGui::GetTime(), ImVec2(-1, 0), "Wird installiert...");
-    if (!a.install_message.empty())
-        ImGui::TextColored(a.install_ok ? kGreen : kRed, "%s", a.install_message.c_str());
-    ImGui::Spacing();
-    ImGui::Separator();
-    bool close = false;
-    ImGui::BeginDisabled(a.install_proc != nullptr);
-    if (ImGui::Button("Zurück")) android_goto(a, AndroidStep::Build);
-    ImGui::SameLine();
-    if (ImGui::Button("Zur Startseite")) close = true;
-    ImGui::EndDisabled();
-    return close;
-}
-
-}  // namespace
-
-void android_open(AndroidWizard& a, const WizardContext& ctx) {
-    android_shutdown(a);
-    a = AndroidWizard{};
+void android_enter(AndroidApp& a, const WizardContext& ctx) {
+    SDL_Log("Android: Seite App");
     a.ctx = ctx;
-    a.python = find_python(ctx.root);
-    load_games(a);
-    a.open = !a.python.empty() && !a.games.empty();
-    if (a.open) android_goto(a, AndroidStep::Tools);
+    if (a.python.empty()) a.python = find_python(ctx.root);
+    a.view.apk = apk_text(apk_path(a));
+    a.devices_at = 0;
+    if (!a.check_proc && !a.fetch_proc && !a.view.building) start_check(a);
 }
 
-void android_goto(AndroidWizard& a, AndroidStep step) {
-    a.step = step;
-    SDL_Log("Android: Seite %s", kStepNames[(int)step]);
-    if (step == AndroidStep::Tools) start_check(a);
-    if (step == AndroidStep::Build) load_games(a);
+void android_update(AndroidApp& a, bool visible) {
+    update_tools(a);
+    update_build(a);
+    update_job(a);
+    update_devices(a, visible);
+    for (auto* p : {&a.fetch_proc, &a.build_proc})
+        if (*p) (*p)->tick();
+    if (a.build_wanted && a.view.checked) {
+        a.build_wanted = false;
+        android_action(a, "build");
+    }
 }
 
-bool android_busy(const AndroidWizard& a) {
-    return a.check_proc || a.license_proc || a.fetch_proc || a.build_proc || a.devices_proc || a.install_proc;
+void android_action(AndroidApp& a, const std::string& id) {
+    if (id == "build") {
+        if (a.build_proc) {
+            a.view.stopping = true;
+            a.build_proc->stop();
+        } else if (!a.view.checked) {
+            a.build_wanted = true;
+        } else if (!a.view.tools_ok) {
+            a.tools_open = true;
+        } else if (!a.job_proc) {
+            start_build(a);
+        }
+    } else if (id == "push" || id == "install") {
+        start_job(a, id == "push");
+    } else if (id == "folder") {
+        SDL_OpenURL(("file://" + a.ctx.root + "/play/android").c_str());
+    } else if (id == "log") {
+        SDL_OpenURL(("file://" + a.ctx.root + "/play/android/build.log").c_str());
+    }
 }
 
-void android_shutdown(AndroidWizard& a) {
-    for (auto* p : {&a.check_proc, &a.license_proc, &a.fetch_proc, &a.build_proc, &a.devices_proc, &a.install_proc}) {
+void android_shutdown(AndroidApp& a) {
+    for (auto* p : {&a.check_proc, &a.license_proc, &a.fetch_proc, &a.build_proc, &a.devices_proc, &a.job_proc}) {
         if (!*p) continue;
         (*p)->stop();  // build_all beendet bei geschlossenem stdin seinen Prozessbaum
         (*p)->wait();
         p->reset();
     }
-}
-
-bool android_draw(AndroidWizard& a, ImFont* title) {
-    update_tools(a);
-    update_build(a);
-    update_phone(a);
-    for (auto* p : {&a.fetch_proc, &a.build_proc})
-        if (*p) (*p)->tick();
-    switch (a.step) {
-    case AndroidStep::Tools: return page_tools(a, title);
-    case AndroidStep::Build: page_build(a, title); return false;
-    case AndroidStep::Phone: return page_phone(a, title);
-    }
-    return false;
 }

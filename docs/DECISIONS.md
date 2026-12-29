@@ -6,6 +6,14 @@ Format: Datum · Entscheidung · Grund. Offene Punkte stehen unten als Vorschlag
 
 Beide Vorschläge aus Phase 0 am 2026-12-06 bestätigt.
 
+### 2026-12-29 · Seite „Android-App“ im Hauptmenü
+- **Entscheidung (Nutzer):** Die APK entsteht auf einer eigenen Seite im Hauptmenü (nur Linux) statt in einem Ablauf mit drei Seiten im alten Stil. Ersetzt den Ablauf aus „Android-APK aus dem PC-Setup“ (2026-12-09); Werkzeuge, Schlüssel und Bauweg bleiben.
+- **Spiele:** alle, die das Hauptmenü zeigt, mit ihrer bekannten Disc. Vorher zählten nur Spiele aus `play/games`, bei Bauten aus dem Repo blieb der Knopf grau. Der Launcher übergibt die Discs an `itf_android.py build --itf1996 … --itf2000 …`; ohne Angabe (`--setup-android`) gilt weiter `play/games`.
+- **Aufs Gerät:** „In den Ordner Download kopieren“ (`adb push`, danach Größe verglichen) neben „Direkt installieren“. Grund: Xiaomi sperrt die Installation per USB; die Sperre wird nicht umgangen.
+- **Während des Bauens** darf man die Seite verlassen, aber kein Spiel und keinen Assistenten starten (das Spiel blockiert das Launcher-Fenster, der Assistent baut in dieselben Ordner).
+- **Kerne:** ohne `--jobs` ein Compiler je 1,5 GB freiem Speicher, höchstens einer je Kern. Grund: Am 2026-12-29 lief bei einem Bau mit allen Kernen der Speicher voll.
+- **Eigenes Fenster** nur noch für Download und Google-Lizenz, weil der Text lesbar und scrollbar sein muss.
+
 ### 2026-12-29 · Spielmenü (F10) im Look des Hauptmenüs
 - **Entscheidung (Nutzer):** Auch das Menü im Spiel soll nicht mehr nach dem alten psxrecomp-Menü aussehen.
 - **Umsetzung:** eigener Anbieter `shared/menu/itf_game_menu.cpp` für die vorgesehene Schnittstelle `psx_menu_set_provider` (psx_menu_host.h). Er zeichnet mit demselben Code wie der Launcher (`shared/menu/menu.*`). psxrecomp und recomp-ui bleiben unverändert.

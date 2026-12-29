@@ -11,10 +11,12 @@ Aufruf:
   tools/itf_android.py fetch android|sdl3
   tools/itf_android.py license                 Lizenztext (Zeile event=license mit text, sha1)
   tools/itf_android.py accept-license --sha1 H nimmt an, wenn H zum aktuellen Text passt
-  tools/itf_android.py build [--jobs N] [--skip-hash-check]
-                       APK der eingerichteten Spiele (play/games/<id>/disc.cfg),
-                       nur arm64-v8a, nach play/android/ITF-Collection.apk
-  tools/itf_android.py devices                 Geräte (event=device mit serial, state, hint)
+  tools/itf_android.py build [--itf1996 DISC] [--itf2000 DISC] [--jobs N] [--skip-hash-check]
+                       APK der genannten Spiele, ohne Angabe der eingerichteten
+                       (play/games/<id>/disc.cfg), nur arm64-v8a, nach
+                       play/android/ITF-Collection.apk
+  tools/itf_android.py devices                 Geräte (event=device mit serial, name, state, hint)
+  tools/itf_android.py push --serial S         APK in den Ordner Download kopieren
   tools/itf_android.py install --serial S      adb install -r der APK
 
 Ausgabe: JSON-Zeilen wie tools/itf_tools.py (missing, error, result).
@@ -158,7 +160,12 @@ def sdl3_dir(root: Path, env: Mapping[str, str]) -> Path | None:
     if source is None:
         return None
     name = source[0].removesuffix(".tar.gz").removesuffix(".zip")
-    return root / ".tools" / "src" / name
+    own = root / ".tools" / "src" / name
+    # Standardort von build_all.py: dort liegt sie nach einem Bau aus dem Repo.
+    cache = Path(env.get("HOME", "/nonexistent")) / ".cache" / "itf-collection" / "src" / name
+    if not (own / "CMakeLists.txt").is_file() and (cache / "CMakeLists.txt").is_file():
+        return cache
+    return own
 
 
 def mb(n: int) -> str:
@@ -460,11 +467,17 @@ def android_need_bytes(root: Path, game_ids: list[str]) -> int:
     return need
 
 
+def default_jobs(meminfo: str, cpus: int) -> int:
+    """Ein Compiler je 1,5 GB freiem Speicher, höchstens einer je Kern; 0 = unbekannt."""
+    m = re.search(r"^MemAvailable:\s+(\d+) kB", meminfo, re.M)
+    return max(1, min(cpus, int(m.group(1)) * 1024 // 1_500_000_000)) if m else 0
+
+
 def build_apk(root: Path, jobs: int, emit: Callable[[dict], None], env: Mapping[str, str] = os.environ,
-              skip_hash: bool = False) -> int:
+              skip_hash: bool = False, games: list[tuple[str, Path | None]] | None = None) -> int:
     """Baut die APK über build_all.py; ersetzt play/android/ITF-Collection.apk nur bei Erfolg."""
     usable = []
-    for gid, disc in setup_games(root):
+    for gid, disc in games or setup_games(root):
         if disc is None:
             emit({"event": "skip", "id": gid, "reason": "Disc fehlt"})
         else:
@@ -480,6 +493,11 @@ def build_apk(root: Path, jobs: int, emit: Callable[[dict], None], env: Mapping[
     build_all = env.get("ITF_ANDROID_BUILD_ALL_OVERRIDE") or str(root / "tools" / "build_all.py")
     cmd = [sys.executable, build_all, "--platform", "android", "--android-abi", "arm64-v8a",
            "--json-progress", "--stop-on-stdin-eof"]
+    if not jobs:
+        try:
+            jobs = default_jobs(Path("/proc/meminfo").read_text(encoding="ascii"), os.cpu_count() or 1)
+        except OSError:
+            pass
     if jobs:
         cmd += ["--jobs", str(jobs)]
     if skip_hash:
@@ -563,6 +581,9 @@ def install_error(text: str) -> str:
     if code == "INSTALL_FAILED_UPDATE_INCOMPATIBLE":
         return ("Auf dem Handy ist eine ITF-App mit anderem Schlüssel. Erst dort deinstallieren (dabei gehen "
                 "ihre Spielstände verloren), dann erneut versuchen.")
+    if code == "INSTALL_FAILED_USER_RESTRICTED":
+        return ("Das Gerät erlaubt keine Installation per USB. Bitte in den Ordner Download kopieren und dort "
+                "antippen.")
     if code:
         return f"Installation fehlgeschlagen: {code}"
     last = [l for l in text.splitlines() if l.strip()]
@@ -579,6 +600,18 @@ def _adb(args: list[str], root: Path, env: Mapping[str, str], timeout: int) -> s
         raise ToolError(f"adb nicht startbar: {e}") from e
 
 
+def device_name(root: Path, serial: str, env: Mapping[str, str]) -> str:
+    """Handelsname (Xiaomi), sonst Modell; leer, wenn das Gerät nicht antwortet."""
+    for prop in ("ro.product.marketname", "ro.product.model"):
+        try:
+            name = _adb(["-s", serial, "shell", "getprop", prop], root, env, 10).stdout.strip()
+        except ToolError:
+            return ""
+        if name:
+            return name
+    return ""
+
+
 def list_devices(root: Path, env: Mapping[str, str], emit: Callable[[dict], None]) -> None:
     r = _adb(["devices"], root, env, 30)
     if r.returncode != 0:
@@ -589,13 +622,34 @@ def list_devices(root: Path, env: Mapping[str, str], emit: Callable[[dict], None
         emit({"event": "hint", "text": NO_DEVICE})
     for serial, state in devices:
         emit({"event": "device", "serial": serial, "state": state,
+              "name": device_name(root, serial, env) if state == "device" else "",
               "hint": STATE_HINTS.get(state, f"Zustand {state}: Handy neu verbinden.")})
 
 
-def install(root: Path, serial: str, env: Mapping[str, str]) -> None:
+def built_apk(root: Path) -> Path:
     apk = root / "play" / "android" / "ITF-Collection.apk"
     if not apk.is_file():
         raise ToolError("APK fehlt (erst bauen)")
+    return apk
+
+
+DOWNLOAD = "/sdcard/Download/ITF-Collection.apk"
+
+
+def push(root: Path, serial: str, env: Mapping[str, str]) -> None:
+    """Für Geräte, die adb install sperren (Xiaomi): dort antippen."""
+    apk = built_apk(root)
+    r = _adb(["-s", serial, "push", str(apk), DOWNLOAD], root, env, 600)
+    if r.returncode != 0:
+        last = [l.strip() for l in (r.stdout + "\n" + r.stderr).splitlines() if l.strip()]
+        raise ToolError("Kopieren fehlgeschlagen" + (f": {last[-1][:200]}" if last else ""))
+    size = _adb(["-s", serial, "shell", "stat", "-c", "%s", DOWNLOAD], root, env, 30).stdout.strip()
+    if size != str(apk.stat().st_size):
+        raise ToolError("Kopie auf dem Gerät ist unvollständig, bitte erneut kopieren")
+
+
+def install(root: Path, serial: str, env: Mapping[str, str]) -> None:
+    apk = built_apk(root)
     r = _adb(["-s", serial, "install", "-r", str(apk)], root, env, 600)
     if r.returncode != 0 or "Success" not in r.stdout:
         raise ToolError(install_error(r.stdout + "\n" + r.stderr))
@@ -629,16 +683,23 @@ def main(argv: list[str], root: Path = ROOT, env: Mapping[str, str] | None = Non
                        env=env)
         elif argv and argv[0] == "build":
             rest, jobs, skip_hash = argv[1:], 0, False
+            games: list[tuple[str, Path | None]] = []
             while rest:
                 if rest[0] == "--skip-hash-check":
                     skip_hash, rest = True, rest[1:]
                 elif rest[0] == "--jobs" and len(rest) > 1 and rest[1].isdigit():
                     jobs, rest = int(rest[1]), rest[2:]
+                elif rest[0][2:] in GAMES and rest[0].startswith("--") and len(rest) > 1:
+                    disc = Path(rest[1])
+                    games.append((rest[0][2:], disc if disc.is_file() else None))
+                    rest = rest[2:]
                 else:
                     raise UsageError(f"Fehler: unbekannte Option: {rest[0]}")
-            result["code"] = build_apk(root, jobs, emit, env=env, skip_hash=skip_hash)
+            result["code"] = build_apk(root, jobs, emit, env=env, skip_hash=skip_hash, games=games)
         elif argv == ["devices"]:
             list_devices(root, env, emit)
+        elif argv[:2] == ["push", "--serial"] and len(argv) == 3:
+            push(root, argv[2], env)
         elif argv[:2] == ["install", "--serial"] and len(argv) == 3:
             install(root, argv[2], env)
         elif argv == ["license"]:

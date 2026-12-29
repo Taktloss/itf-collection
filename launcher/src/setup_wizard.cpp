@@ -671,8 +671,8 @@ bool page_done(Wizard& w, ImFont* title) {
     }
     ImGui::Spacing();
     if (!kWindows) {
-        ImGui::TextWrapped("Die Spiele auch aufs Android-Handy bringen: eine APK aus denselben Discs bauen.");
-        if (ImGui::Button("Android-APK bauen...")) w.want_android = true;
+        ImGui::TextWrapped("Die Spiele auch aufs Android-Gerät bringen: als App aus denselben Discs.");
+        if (ImGui::Button("Android-App bauen...")) w.want_android = true;
         ImGui::Spacing();
     }
     return ImGui::Button("Zu den Spielen");

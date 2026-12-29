@@ -1,5 +1,6 @@
 // Hauptmenü: Werte in settings.toml/keybinds.ini/state.toml und Bedienung mit
 // Tastatur, Gamepad und Maus. ImGui läuft ohne Fenster und ohne Grafik.
+#include "android_page.h"
 #include "imgui.h"
 #include "menu.h"
 #include "menu_settings.h"
@@ -234,6 +235,89 @@ static void test_guards() {
     model = full;
 }
 
+static const MenuRow* row(const MenuTab& t, const std::string& id) {
+    for (const auto& r : t.rows)
+        if (r.id == id) return &r;
+    return nullptr;
+}
+
+static void test_android() {
+    std::printf("-- Android-App\n");
+    ImGui::GetIO().DisplaySize = ImVec2(1280, 720);
+    ImGui::GetIO().AddMousePosEvent(-1000, -1000);
+    const MenuModel full = model;
+    AndroidView v;
+    v.games = {{"itf1996", "Eins", "/a.cue", true}, {"itf2000", "Zwei", "", false}};
+    MenuTab t = android_page(v);
+    check(row(t, "build")->enabled && !row(t, "push")->enabled && !row(t, "folder")->enabled, "am Anfang nur Bauen");
+    check(t.rows[2].value.find("Disc fehlt") == 0, "Spiel ohne Disc wird genannt");
+    v.checked = true;
+    v.tools_missing = "JDK";
+    t = android_page(v);
+    check(row(t, "build")->enabled && row(t, "build")->value == "Werkzeuge laden" &&
+          row(t, "build")->help.find("JDK") != std::string::npos, "fehlende Werkzeuge");
+    v.tools_ok = true;
+    v.apk = "heute 11:43, 89 MB";
+    v.devices_known = true;
+    check(row(android_page(v), "build")->help.find("USB-Debugging") != std::string::npos, "ohne Gerät: was zu tun ist");
+    v.devices = {{"A", "", "unauthorized"}};
+    t = android_page(v);
+    check(row(t, "device")->value == "Anfrage am Gerät bestätigen" && !row(t, "push")->enabled, "nicht freigegebenes Gerät");
+    v.devices.push_back({"B", "Pixel 9", "device"});
+    t = android_page(v);
+    check(row(t, "device")->kind == MenuRow::Info && row(t, "device")->value == "Pixel 9" && row(t, "push")->enabled,
+          "bereites Gerät");
+    v.devices.push_back({"C", "Xiaomi Pad 6", "device"});
+    check(row(android_page(v), "device")->kind == MenuRow::Choice, "mehrere Geräte zur Wahl");
+    android_device_step(v, 1);
+    check(android_device(v)->serial == "C", "Gerät wechseln überspringt gesperrte");
+    android_device_step(v, 1);
+    check(android_device(v)->serial == "B", "und beginnt von vorn");
+    v.device = "C";
+    v.devices.pop_back();
+    check(android_device(v)->serial == "B", "abgezogenes Gerät: das andere gilt");
+
+    // Bedienung: eigene Seite ohne Reiterwechsel, der Zeiger bleibt beim Bauen stehen.
+    for (bool pad : {false, true}) {
+        v.building = false;
+        model.tabs = {android_page(v)};
+        reset(0);
+        MenuEvent ev = tap(pad ? ImGuiKey_GamepadFaceDown : ImGuiKey_Enter);
+        check(ev.type == MenuEvent::Activate && ev.id == "build", "erster Druck baut");
+        const int mark = st.mark;
+        tap(pad ? ImGuiKey_GamepadR1 : ImGuiKey_E);
+        check(st.page == 0 && st.mark == mark, "kein Reiterwechsel");
+        v.building = true;
+        v.games[0].phase = "build";
+        v.games[0].done = 30;
+        v.games[0].total = 120;
+        model.tabs = {android_page(v)};
+        frame();
+        check(model.tabs[0].rows[1].kind == MenuRow::Progress && model.tabs[0].rows[1].value == "Wird gebaut, 25 %" &&
+              model.tabs[0].rows[1].fraction == .25f, "Fortschritt");
+        ev = tap(pad ? ImGuiKey_GamepadFaceDown : ImGuiKey_Enter);
+        check(st.mark == mark && ev.id == "build" && model.tabs[0].rows[mark].value == "Abbrechen", "zweiter Druck bricht ab");
+        tap(pad ? ImGuiKey_GamepadDpadDown : ImGuiKey_DownArrow);
+        check(st.mark > mark && model.tabs[0].rows[st.mark].id == "folder", "beim Bauen kein Kopieren");
+        check(tap(pad ? ImGuiKey_GamepadFaceRight : ImGuiKey_Escape).type == MenuEvent::Cancel && st.page == -1, "zurück");
+    }
+    v.building = false;
+    v.wrong_disc = true;
+    check(row(android_page(v), "build")->value == "Trotzdem bauen", "fremdes Abbild");
+    v.wrong_disc = false;
+    v.build_failed = true;
+    v.build_error = "Zu wenig Platz";
+    t = android_page(v);
+    check(row(t, "log") && row(t, "build")->help.find("Zu wenig Platz") != std::string::npos, "Fehler mit Grund und Protokoll");
+
+    // Fünf Einträge auf der Startseite: enger, jeder anklickbar.
+    model = full;
+    model.home = {{"1", "A", ""}, {"2", "B", ""}, {"3", "C", ""}, {"4", "D", ""}, {"5", "E", ""}};
+    reset();
+    check(click(200, 288 + 4 * 60 + 24).id == "5", "fünfter Eintrag");
+    model = full;
+}
+
 int main() {
     test_values();
     test_keybinds();
@@ -264,6 +348,7 @@ int main() {
     test_mouse(3440, 1440);
     test_game_menu();
     test_guards();
+    test_android();
     ImGui::DestroyContext();
     std::printf("%d Fehler\n", failures);
     return failures ? 1 : 0;

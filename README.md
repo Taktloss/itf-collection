@@ -33,7 +33,7 @@ Unpack, start `itf-collection` and follow the setup wizard; see [Usage](#usage).
 
 - **Collection launcher:** a main menu with both games and shared settings (picture, sound, controls, keys, texture packs), usable with mouse, keyboard or gamepad. Save data stays separate per game. With only one disc, that game works on its own; the second one can be added later.
 - **Setup wizard:** checks the build tools, identifies the disc by its checksum, recompiles and installs. On Windows it downloads Python and the compiler package by itself.
-- **Android APK from the PC setup** (Linux only): the wizard downloads the Android tools, builds the APK for arm64 and signs it with your own key. It reaches the phone as a file or via USB.
+- **Android app at the push of a button** (Linux only): the „Android-App“ page in the main menu builds the APK for arm64, signs it with your own key and copies it to the phone or tablet via USB. Missing Android tools are downloaded on request.
 - **Input:** keyboard, gamepad, and on Android touch controls with a layout editor. Up to 4 players through the emulated Multitap. Optional pulse stretching so no button press is lost when mashing fast.
 - **Graphics (presentation only, the game speed stays original):**
   - higher internal resolution, FSR 1 and sharpening, graphics presets
@@ -79,10 +79,10 @@ sudo dnf install gcc gcc-c++ cmake ninja-build python3 zlib-ng-compat-devel
 
 Requirements: at least one game set up on Linux, plus a JDK 17 or newer (for example `java-21-openjdk-devel`).
 
-1. Choose „Android-APK bauen…“ (build Android APK) on the home screen or on the wizard's final page.
-2. **Tools:** an existing Android SDK (`ANDROID_HOME` or `~/Android/Sdk`) is used. Otherwise the wizard shows the Android SDK license and, once accepted, downloads platform 36, build-tools 36.1.0, NDK r28c and platform-tools (862 MB, verified by SHA-1 and SHA-256) into `.tools/android`.
+1. Open „Android-App“ in the main menu and choose „Bauen“ (build).
+2. **Tools:** an existing Android SDK (`ANDROID_HOME` or `~/Android/Sdk`) is used. Otherwise a window shows the Android SDK license and, once accepted, downloads platform 36, build-tools 36.1.0, NDK r28c and platform-tools (862 MB, verified by SHA-1 and SHA-256) into `.tools/android`.
 3. **Build:** the arm64-v8a APK is written to `play/android/ITF-Collection.apk`.
-4. **To the phone:** copy the APK and tap it; installing from unknown sources must be allowed. Alternatively use „Per USB installieren“ (install via USB, with USB debugging enabled).
+4. **To the phone or tablet:** enable USB debugging and connect the cable. „In den Ordner Download kopieren“ copies the APK to the Download folder; tap it there (installing from unknown sources must be allowed). „Direkt installieren“ installs it without that step, but some devices block this, for example Xiaomi. Without USB, „Ordner öffnen“ shows the file.
 5. Copy the **disc file(s) to the phone as well.** The app asks for them on first start and copies them into its storage; `.chd` saves space.
 
 Why the disc is needed on the phone too: only the program code is recompiled. The game still reads graphics, music and videos from the disc at runtime.

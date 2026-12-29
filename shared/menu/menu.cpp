@@ -190,7 +190,8 @@ void chevron(const Painter& p, float x, float y, int dir, ImU32 col) {
     p.dl->AddPolyline(q, 3, col, 0, 2.6f * p.u);
 }
 
-bool selectable(const MenuRow& r) { return r.enabled && r.kind != MenuRow::Section && r.kind != MenuRow::Info; }
+bool selectable(const MenuRow& r) { return r.enabled && r.kind != MenuRow::Section && r.kind != MenuRow::Info &&
+                                               r.kind != MenuRow::Progress; }
 
 int next_row(const std::vector<MenuRow>& rows, int from, int dir) {
     const int n = (int)rows.size();
@@ -223,7 +224,8 @@ MenuEvent draw_home(MenuState& s, const MenuModel& m, const Painter& p, const In
         const ImVec2 a = p.at(56, 52), b = p.at(56 + w, 52 + h);
         p.dl->AddImage(p.art.title, a, b);
     }
-    constexpr float kTop = 288, kStep = 72, kHeight = 60;
+    // Ab fünf Einträgen enger, damit Meldung und Statuszeile frei bleiben.
+    const float kTop = 288, kStep = n > 4 ? 60 : 72, kHeight = kStep - 12, inset = (kHeight - 40) / 2;
     const float top = kTop + (n < 4 ? 14 : 0);
     auto area = [&](int i) { return p.rect(0, top + i * kStep, 600, kHeight); };
     if (in.up) s.home_mark = (s.home_mark + n - 1) % n;
@@ -245,10 +247,10 @@ MenuEvent draw_home(MenuState& s, const MenuModel& m, const Painter& p, const In
         const bool marked = i == s.home_mark;
         const float ty = top + i * kStep;
         const ImU32 col = marked ? kWhite : m.home[i].dim ? kFaded : kText;
-        p.text(p.at(62, ty + 10), std::to_string(i + 1), 34, true, marked ? kGold : IM_COL32(110, 134, 186, 255), kSlant);
-        p.text(p.at(108, ty + 10), m.home[i].label, 34, true, col, kSlant);
+        p.text(p.at(62, ty + inset), std::to_string(i + 1), 34, true, marked ? kGold : IM_COL32(110, 134, 186, 255), kSlant);
+        p.text(p.at(108, ty + inset), m.home[i].label, 34, true, col, kSlant);
         if (!m.home[i].sub.empty())
-            p.text(p.at(130 + p.width(m.home[i].label, 34, true) / p.u, ty + 23), m.home[i].sub, 19, false,
+            p.text(p.at(130 + p.width(m.home[i].label, 34, true) / p.u, ty + inset + 13), m.home[i].sub, 19, false,
                    marked ? kGold : kFaded);
     }
     if (!m.message.empty()) p.text(p.at(60, 594), p.fit(m.message, 18, false, 1160), 18, false, kGold);
@@ -281,7 +283,7 @@ MenuEvent draw_page(MenuState& s, const MenuModel& m, const Painter& p, const In
     const int tabs = (int)m.tabs.size();
     s.page = std::min(s.page, tabs - 1);
     const ImVec2 mouse = ImGui::GetIO().MousePos;
-    int go = in.prev ? (s.page + tabs - 1) % tabs : in.next ? (s.page + 1) % tabs : -1;
+    int go = tabs < 2 ? -1 : in.prev ? (s.page + tabs - 1) % tabs : in.next ? (s.page + 1) % tabs : -1;
 
     draw_background(p, .62f, !m.title.empty());
     // Reiter
@@ -296,16 +298,16 @@ MenuEvent draw_page(MenuState& s, const MenuModel& m, const Painter& p, const In
         p.text(p.at(cx + (w - p.width(k, 18, true) / p.u) / 2, 27), k, 18, true, kText);
         return w;
     };
-    x += cap(pad ? m.tab_prev : "Q", x) + 26;
+    if (tabs > 1) x += cap(pad ? m.tab_prev : "Q", x) + 26;
     for (int i = 0; i < tabs; i++) {
         const float w = p.width(m.tabs[i].title, 20, true, 2) / p.u;
         const Rect r = p.rect(x - 14, 8, w + 28, 62);
         if (i == s.page) p.slanted(p.rect(x - 16, 18, w + 26, 40), kRed, kOrange);
         p.text(p.at(x, 26), m.tabs[i].title, 20, true, i == s.page ? kWhite : r.has(mouse) && s.device == MenuDevice::Mouse ? kGold : kFaded, 0, 2);
-        if (in.click && r.has(mouse)) go = i;
+        if (in.click && r.has(mouse) && tabs > 1) go = i;
         x += w + 34;
     }
-    cap(pad ? m.tab_next : "E", x);
+    if (tabs > 1) cap(pad ? m.tab_next : "E", x);
 
     const auto& rows = m.tabs[s.page].rows;
     const int n = (int)rows.size();
@@ -384,6 +386,14 @@ MenuEvent draw_page(MenuState& s, const MenuModel& m, const Painter& p, const In
             }
             break;
         }
+        case MenuRow::Progress: {
+            const Rect b = p.rect(cx, y + 5, kControl, row_h - 10);
+            p.dl->AddRectFilled({b.x, b.y}, {b.x + b.w, b.y + b.h}, IM_COL32(20, 32, 66, 255), 4 * p.u);
+            if (r.fraction > 0)
+                p.dl->AddRectFilled({b.x, b.y}, {b.x + b.w * std::min(r.fraction, 1.0f), b.y + b.h}, kRed, 4 * p.u);
+            centered(r.value, cx + 8, kControl - 16, kWhite, false);
+            break;
+        }
         case MenuRow::Button:
             box(cx, kControl, marked);
             centered(r.value, cx + 8, kControl - 16, col, marked);
@@ -403,7 +413,16 @@ MenuEvent draw_page(MenuState& s, const MenuModel& m, const Painter& p, const In
     }
 
     const std::string note = m.message.empty() && s.mark >= 0 && s.mark < n ? rows[s.mark].help : m.message;
-    if (!note.empty()) p.text(p.at(kX + 28, 624), p.fit(note, 18, false, kW - 30), 18, false, m.message.empty() ? kText : kGold);
+    if (!note.empty()) {
+        // Höchstens zwei Zeilen, getrennt am letzten passenden Leerzeichen.
+        const ImU32 col = m.message.empty() ? kText : kGold;
+        size_t cut = note.size();
+        while (cut != std::string::npos && cut > 0 && p.width(note.substr(0, cut), 18, false) > (kW - 30) * p.u)
+            cut = note.rfind(' ', cut - 1);
+        if (cut == std::string::npos || cut == 0) cut = note.size();
+        p.text(p.at(kX + 28, 620), p.fit(note.substr(0, cut), 18, false, kW - 30), 18, false, col);
+        if (cut < note.size()) p.text(p.at(kX + 28, 643), p.fit(note.substr(cut + 1), 18, false, kW - 30), 18, false, col);
+    }
     const bool mouse_back = draw_hints(p, s.device == MenuDevice::Gamepad
         ? std::vector<Hint>{{m.confirm, "Ändern"}, {m.back, "Zurück", true}}
         : std::vector<Hint>{{"Pfeile", "Wählen und ändern"}, {"Enter", "Nehmen"}, {"Esc", "Zurück", true}}, in);

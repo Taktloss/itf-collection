@@ -53,6 +53,7 @@ add_executable(itf-collection
     src/setup_headless.cpp
     src/setup_wizard.cpp
     src/setup_android.cpp
+    src/android_page.cpp
     src/setup_python.cpp
     src/sha256.cpp
     src/setup_download.cpp
@@ -98,7 +99,7 @@ target_compile_definitions(launcher_presets_test PRIVATE
 
 # Hauptmenü: Werte und Bedienung (Maus, Tastatur, Gamepad) ohne Fenster.
 add_executable(launcher_menu_test tests/test_menu.cpp ${SHARED_MENU}/menu.cpp ${SHARED_MENU}/menu_settings.cpp
-               src/texture_pack_rules.cpp
+               src/texture_pack_rules.cpp src/android_page.cpp
                ${IMGUI_CORE})
 target_include_directories(launcher_menu_test PRIVATE src ${SHARED_MENU} ${RUI_THIRD}/imgui)
 target_compile_definitions(launcher_menu_test PRIVATE

@@ -1,41 +1,31 @@
-// setup_android.h – Ablauf „Android-APK bauen“ nach dem PC-Setup (nur Linux).
+// setup_android.h – Android-App bauen und aufs Gerät bringen (nur Linux).
 //
-// Drei Seiten (docs/superpowers/specs/2026-12-09-setup-apk-design.md):
-// Werkzeuge (JDK, Lizenz, Android-Pakete, SDL3-Quelle), Bauen (arm64-v8a aus
-// den eingerichteten Discs), Aufs Handy (Datei, Anleitung, USB per adb).
-// Die Arbeit macht tools/itf_android.py als Kindprozess (setup_process.h).
+// Zustand und Kindprozesse hinter der Menüseite „Android-App“
+// (android_page.h). Die Arbeit macht tools/itf_android.py (setup_process.h).
+// Nur Download und Google-Lizenz haben ein eigenes Fenster
+// (android_draw_tools), weil man den Lizenztext lesen können muss.
 #pragma once
 
+#include "android_page.h"
 #include "setup_process.h"
 #include "setup_wizard.h"
 
-#include <deque>
 #include <memory>
 #include <string>
 #include <vector>
 
 struct ImFont;
 
-enum class AndroidStep { Tools, Build, Phone };
-
-struct AndroidGame {
-    std::string id, title, disc;  // disc leer = keine disc.cfg
-    bool disc_present = false;
-    std::string phase;            // Fortschritt beim Bauen
-    int done = 0, total = 0;
-};
-
-struct AndroidWizard {
-    bool open = false;
-    AndroidStep step = AndroidStep::Tools;
+struct AndroidApp {
     WizardContext ctx;
     std::vector<std::string> python;
-    std::vector<AndroidGame> games;
-    unsigned long long free_bytes = 0;  // beim Laden der Spiele gemessen
+    AndroidView view;
+    std::string message;        // Ergebnis für die Meldungszeile, einmal abholen
+    bool build_wanted = false;  // „Bauen“ vor dem Ende der Prüfung gedrückt
 
     // Werkzeuge
+    bool tools_open = false;
     std::unique_ptr<SetupProcess> check_proc, license_proc, fetch_proc;
-    bool checked = false;
     int check_code = -1;
     std::string check_error, sdk_path;
     bool sdk_own = true;
@@ -46,25 +36,19 @@ struct AndroidWizard {
     long long fetch_done = 0, fetch_total = 0;
     bool fetch_cancelled = false;
 
-    // Bauen
-    std::unique_ptr<SetupProcess> build_proc;
-    bool build_finished = false, build_cancelled = false, skip_hash = false, show_log = false;
-    int build_code = -1;
-    std::string build_error, apk_path;
-    std::deque<std::string> log;
-
-    // Aufs Handy
-    std::unique_ptr<SetupProcess> devices_proc, install_proc;
-    bool devices_listed = false;
-    std::vector<SetupEvent> devices;
-    std::string devices_hint, devices_error, install_serial, install_message;
-    bool install_ok = false;
+    // Bauen, Gerät
+    std::unique_ptr<SetupProcess> build_proc, devices_proc, job_proc;
+    std::vector<AndroidDevice> found;  // laufende Suche
+    Uint64 devices_at = 0;             // nächste Suche
 };
 
-// Ohne Python oder ohne eingerichtetes Spiel bleibt der Ablauf zu.
-void android_open(AndroidWizard& a, const WizardContext& ctx);
-void android_goto(AndroidWizard& a, AndroidStep step);
-// true = zurück zur Startseite.
-bool android_draw(AndroidWizard& a, ImFont* title);
-bool android_busy(const AndroidWizard& a);
-void android_shutdown(AndroidWizard& a);
+// Spiele des Hauptmenüs mit ihrer Disc; während des Bauens ohne Wirkung.
+void android_set_games(AndroidApp& a, const std::vector<AndroidGame>& games);
+// Seite wurde geöffnet: Werkzeuge prüfen, vorhandene APK ansehen.
+void android_enter(AndroidApp& a, const WizardContext& ctx);
+// In jedem Bild; visible: nach Geräten suchen.
+void android_update(AndroidApp& a, bool visible);
+void android_action(AndroidApp& a, const std::string& id);
+// Fenster für Werkzeuge und Lizenz; true = zurück zur Seite.
+bool android_draw_tools(AndroidApp& a, ImFont* title);
+void android_shutdown(AndroidApp& a);

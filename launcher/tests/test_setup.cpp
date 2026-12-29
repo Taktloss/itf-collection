@@ -117,14 +117,6 @@ static void logic_tests() {
         const auto c = android_cmd({"python3"}, "/r", {"fetch", "android"});
         check(c == std::vector<std::string>{"python3", "/r/tools/itf_android.py", "fetch", "android"},
               "android_cmd");
-        const fs::path nr = fs::temp_directory_path() / "itf_android_need";
-        fs::remove_all(nr);
-        fs::create_directories(nr);
-        check(android_need_bytes(nr.u8string(), {"itf1996"}) == 1050000000ULL, "android_need_one");
-        check(android_need_bytes(nr.u8string(), {"itf1996", "itf2000"}) == 2200000000ULL, "android_need_both");
-        fs::create_directories(nr / "games/itf2000/build-release-android-arm64");
-        check(android_need_bytes(nr.u8string(), {"itf1996", "itf2000"}) == 1050000000ULL, "android_need_rebuild");
-        fs::remove_all(nr);
     }
 
     const std::vector<std::string> py = {"/usr/bin/python3"};
