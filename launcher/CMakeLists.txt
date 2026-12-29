@@ -35,13 +35,16 @@ endfunction()
 embed_image(itf-collection.png app_icon_data.h kAppIconPng src/app_icon.cpp)
 embed_image(menu-bg.jpg menu_background_data.h kMenuBackground src/menu_art.cpp)
 embed_image(menu-title.png menu_title_data.h kMenuTitle src/menu_art.cpp)
+# Menü, das Launcher und Spiele gemeinsam nutzen.
+set(SHARED_MENU "${CMAKE_CURRENT_SOURCE_DIR}/../shared/menu")
 set(IMGUI_CORE ${RUI_THIRD}/imgui/imgui.cpp ${RUI_THIRD}/imgui/imgui_draw.cpp
     ${RUI_THIRD}/imgui/imgui_tables.cpp ${RUI_THIRD}/imgui/imgui_widgets.cpp)
 add_executable(itf-collection
     src/main.cpp
-    src/menu.cpp
     src/menu_art.cpp
-    src/menu_settings.cpp
+    ${SHARED_MENU}/menu.cpp
+    ${SHARED_MENU}/menu_labels.cpp
+    ${SHARED_MENU}/menu_settings.cpp
     src/setup_events.cpp
     src/setup_logic.cpp
     src/setup_files.cpp
@@ -63,7 +66,7 @@ add_executable(itf-collection
     ${RUI_THIRD}/imgui/backends/imgui_impl_sdl3.cpp
     ${RUI_THIRD}/imgui/backends/imgui_impl_opengl3.cpp
 )
-target_include_directories(itf-collection PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated" ${RUI_THIRD} ${RUI_THIRD}/imgui ${JSON11_DIR})
+target_include_directories(itf-collection PRIVATE ${SHARED_MENU} src "${CMAKE_CURRENT_BINARY_DIR}/generated" ${RUI_THIRD} ${RUI_THIRD}/imgui ${JSON11_DIR})
 target_link_libraries(itf-collection PRIVATE SDL3::SDL3 OpenGL::GL ZLIB::ZLIB)
 if(UNIX AND NOT APPLE AND NOT ANDROID)
     # Release-ZIP: SDL3 liegt neben dem Launcher unter lib/ (tools/make_release.py).
@@ -94,12 +97,25 @@ target_compile_definitions(launcher_presets_test PRIVATE
     PRESETS_FILE="${CMAKE_CURRENT_SOURCE_DIR}/../shared/graphics_presets.toml")
 
 # Hauptmenü: Werte und Bedienung (Maus, Tastatur, Gamepad) ohne Fenster.
-add_executable(launcher_menu_test tests/test_menu.cpp src/menu.cpp src/menu_settings.cpp src/texture_pack_rules.cpp
+add_executable(launcher_menu_test tests/test_menu.cpp ${SHARED_MENU}/menu.cpp ${SHARED_MENU}/menu_settings.cpp
+               src/texture_pack_rules.cpp
                ${IMGUI_CORE})
-target_include_directories(launcher_menu_test PRIVATE src ${RUI_THIRD}/imgui)
+target_include_directories(launcher_menu_test PRIVATE src ${SHARED_MENU} ${RUI_THIRD}/imgui)
 target_compile_definitions(launcher_menu_test PRIVATE
     FONT_DIR="${RECOMP_UI_ROOT}/assets/common/fonts/"
     KEYBINDS_FILE="${CMAKE_CURRENT_SOURCE_DIR}/../shared/input/keybinds.ini")
+
+# Spielmenü (shared/menu/itf_game_menu.cpp) mit nachgebauter Runtime: Eingaben
+# über echte SDL-Ereignisse, auch Gamepad und gehaltene Tasten.
+add_executable(launcher_game_menu_test tests/test_game_menu.cpp ${SHARED_MENU}/itf_game_menu.cpp
+               ${SHARED_MENU}/menu.cpp ${SHARED_MENU}/menu_labels.cpp ${SHARED_MENU}/menu_settings.cpp
+               ${IMGUI_CORE} ${RUI_THIRD}/imgui/backends/imgui_impl_opengl3.cpp)
+target_include_directories(launcher_game_menu_test PRIVATE ${SHARED_MENU} ${RUI_THIRD}/imgui ${RUI_THIRD}/imgui/backends
+                           ${CMAKE_CURRENT_SOURCE_DIR}/../psxrecomp/runtime/include)
+target_compile_definitions(launcher_game_menu_test PRIVATE ITF_WS_GAME=2000
+    FONT_DIR="${RECOMP_UI_ROOT}/assets/common/fonts/"
+    KEYBINDS_FILE="${CMAKE_CURRENT_SOURCE_DIR}/../shared/input/keybinds.ini")
+target_link_libraries(launcher_game_menu_test PRIVATE SDL3::SDL3 OpenGL::GL)
 
 # Regeln des Texturpaket-Imports (Dateiauswahl, state.toml).
 add_executable(launcher_texture_rules_test tests/test_texture_pack_rules.cpp src/texture_pack_rules.cpp)

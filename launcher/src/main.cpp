@@ -43,6 +43,7 @@
 #include "graphics_presets.h"
 #include "menu.h"
 #include "menu_art.h"
+#include "menu_labels.h"
 #include "menu_settings.h"
 #include "setup_android.h"
 #include "setup_files.h"
@@ -415,37 +416,6 @@ std::vector<PadInfo> connected_pads() {
     return out;
 }
 
-std::string pad_label(SDL_GamepadButton button, const char* fallback) {
-    int n = 0;
-    std::string out = fallback;
-    SDL_JoystickID* ids = SDL_GetGamepads(&n);
-    if (n > 0) {
-        switch (SDL_GetGamepadButtonLabelForType(SDL_GetGamepadTypeForID(ids[0]), button)) {
-        case SDL_GAMEPAD_BUTTON_LABEL_A: out = "A"; break;
-        case SDL_GAMEPAD_BUTTON_LABEL_B: out = "B"; break;
-        case SDL_GAMEPAD_BUTTON_LABEL_CROSS: out = "Kreuz"; break;
-        case SDL_GAMEPAD_BUTTON_LABEL_CIRCLE: out = "Kreis"; break;
-        default: break;
-        }
-    }
-    SDL_free(ids);
-    return out;
-}
-
-// Aufdruck der Taste auf der Tastatur des Spielers (die Datei nennt die Lage).
-std::string key_text(const std::string& name) {
-    if (name == "None") return "-";
-    const SDL_Scancode sc = SDL_GetScancodeFromName(name.c_str());
-    const char* shown = sc == SDL_SCANCODE_UNKNOWN ? "" : SDL_GetKeyName(SDL_GetKeyFromScancode(sc, SDL_KMOD_NONE, false));
-    const std::string s = shown && *shown ? shown : name;
-    static const char* const names[][2] = {{"Return", "Enter"}, {"Space", "Leertaste"}, {"Up", "Pfeil hoch"},
-        {"Down", "Pfeil runter"}, {"Left", "Pfeil links"}, {"Right", "Pfeil rechts"}, {"Left Shift", "Umschalt links"},
-        {"Right Shift", "Umschalt rechts"}, {"Left Ctrl", "Strg links"}, {"Right Ctrl", "Strg rechts"}};
-    for (const auto& n : names)
-        if (s == n[0]) return n[1];
-    return s;
-}
-
 bool disc_ready(const GameEntry& g) {
     std::string disc = read_disc_cfg(g.exe_dir);
     if (file_exists(disc)) return true;
@@ -546,7 +516,7 @@ MenuModel menu_model(const MenuApp& a, const std::vector<GameEntry>& games, cons
     for (const auto& k : key_actions())
         keys.rows.push_back({K::Keys, "key:" + k.key, k.label, key_text(key_name(a.keybinds, 0, k.key)),
                              key_text(key_name(a.keybinds, 1, k.key)),
-                             "Eine Taste gehört immer zu einer Aktion. Gamepads belegst du im Spielmenü (F10).", !a.keybinds.empty()});
+                             "Eine Taste gehört immer zu einer Aktion. Gamepads belegst du unter SPIELE, Alte Einstellungen.", !a.keybinds.empty()});
 
     MenuTab tex{"TEXTUREN", {}}, setup{"SPIELE", {}};
     for (size_t i = 0; i < games.size(); i++) {
@@ -566,7 +536,7 @@ MenuModel menu_model(const MenuApp& a, const std::vector<GameEntry>& games, cons
         setup.rows.push_back({K::Section, "", g.meta->title});
         setup.rows.push_back({K::Info, "", "Disc", x.discs[i] ? (disc.empty() ? "bereit" : disc.substr(slash == std::string::npos ? 0 : slash + 1)) : "nicht gefunden"});
         setup.rows.push_back({K::Button, "old:" + id, "Alte Einstellungen", "Öffnen", "",
-                              "Das Fenster von psxrecomp, für Seltenes: Memory Cards, andere Disc, weitere Mods, Online-Spiel."});
+                              "Das Fenster von psxrecomp, für Seltenes: Gamepad-Tasten, Memory Cards, andere Disc, weitere Mods, Online-Spiel."});
     }
     if (x.tex_busy) {
         const int pct = x.tex_total ? (int)(100 * x.tex_done / x.tex_total) : 0;

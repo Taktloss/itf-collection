@@ -52,14 +52,23 @@ if(NOT IS_DIRECTORY "${PSX_PRELOADED_MODS}")
 endif()
 
 # Projektcode im Spiel: Touch-Tasten (eingebautes Mod-Plugin itf.touch) und,
-# mit recomp-ui, das große Spielmenü auch für eine Disc (shared/menu).
+# mit recomp-ui (ImGui), das Spielmenü im Look des Hauptmenüs (shared/menu).
+# Android behält das Menü von recomp-ui mit großen Touch-Zeilen.
 set(ITF_EXTRAS "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/input/touch/itf_touch.c")
 # Widescreen (Mod-Plugin itf.widescreen, experimentell, standardmäßig aus).
 list(APPEND ITF_EXTRAS "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/video/itf_widescreen.c")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../../shared/video/itf_widescreen.c"
     PROPERTIES COMPILE_DEFINITIONS ITF_WS_GAME=1996)
 if(ITF_WITH_RECOMP_UI)
-    list(APPEND ITF_EXTRAS "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/menu/itf_game_menu.c")
+    set(ITF_MENU "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/menu")
+    if(ANDROID)
+        list(APPEND ITF_EXTRAS "${ITF_MENU}/itf_game_menu_android.c")
+    else()
+        list(APPEND ITF_EXTRAS "${ITF_MENU}/itf_game_menu.cpp" "${ITF_MENU}/menu.cpp"
+            "${ITF_MENU}/menu_labels.cpp" "${ITF_MENU}/menu_settings.cpp")
+        set_source_files_properties("${ITF_MENU}/itf_game_menu.cpp"
+            PROPERTIES COMPILE_DEFINITIONS ITF_WS_GAME=1996)
+    endif()
 endif()
 
 psxrecomp_add_game_runtime(psx-runtime

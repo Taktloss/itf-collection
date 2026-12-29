@@ -39,7 +39,7 @@ Unpack, start `itf-collection` and follow the setup wizard; see [Usage](#usage).
   - higher internal resolution, FSR 1 and sharpening, graphics presets
   - widescreen for both games
   - texture replacement in DuckStation format, texture pack import on the home screen
-- **Game menu** with **F10** or **Ctrl+L**, **Select + L3** on a gamepad, or the menu button on Android: display, audio, controls and game options.
+- **Game menu** with **F10** or **Ctrl+L**, **Select + L3** on a gamepad, or the menu button on Android: picture, sound, keys, restart and quit. On desktop it matches the main menu; Android keeps a touch-friendly version.
 
 ## Supported discs
 

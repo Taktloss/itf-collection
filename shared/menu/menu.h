@@ -1,4 +1,5 @@
-// menu.h – Hauptmenü der Collection: Startseite und Einstellungsseiten.
+// menu.h – Menü der Collection: Startseite und Einstellungsseiten. Der
+// Launcher zeigt es als Hauptmenü, die Spiele als Spielmenü (itf_game_menu.cpp).
 //
 // Zeichnet ein MenuModel und meldet, was gewählt wurde. Das Menü kennt weder
 // Spiele noch Dateien (menu_settings.h, main.cpp). Maße sind Anteile der
@@ -36,13 +37,14 @@ struct MenuModel {
     std::vector<MenuEntry> home;
     std::vector<MenuTab> tabs;
     std::vector<std::pair<std::string, std::string>> status;  // unten links
+    std::string title;        // nicht leer: Spielmenü über dem laufenden Bild
     std::string message;      // letzte Meldung, statt der Zeilenerklärung
     std::string capture;      // nicht leer: Fenster „Taste drücken“
     std::string confirm = "A", back = "B", tab_prev = "LB", tab_next = "RB";  // Gamepad-Aufdruck
 };
 
 struct MenuEvent {
-    enum Type { None, Activate, Change, Slide, Cancel } type = None;
+    enum Type { None, Activate, Change, Slide, Cancel, Close } type = None;
     std::string id;
     int dir = 0;         // Change: -1 / +1
     int column = 0;      // Keys: 0 oder 1

@@ -1,6 +1,6 @@
 /*
- * itf_game_menu.c – großes recomp-ui-Spielmenü auch für ITF (Phase 8,
- * docs/DECISIONS.md 2026-12-08).
+ * itf_game_menu_android.c – großes recomp-ui-Spielmenü für ITF unter Android
+ * (Phase 8, docs/DECISIONS.md 2026-12-08). Am Desktop: itf_game_menu.cpp.
  *
  * psxrecomp nimmt das recomp-ui-Menü von selbst nur bei Spielen mit mehreren
  * Discs (recomp-ui psx_menu_provider.cpp, p_attach: default_selection). ITF

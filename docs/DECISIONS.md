@@ -6,10 +6,17 @@ Format: Datum · Entscheidung · Grund. Offene Punkte stehen unten als Vorschlag
 
 Beide Vorschläge aus Phase 0 am 2026-12-06 bestätigt.
 
+### 2026-12-29 · Spielmenü (F10) im Look des Hauptmenüs
+- **Entscheidung (Nutzer):** Auch das Menü im Spiel soll nicht mehr nach dem alten psxrecomp-Menü aussehen.
+- **Umsetzung:** eigener Anbieter `shared/menu/itf_game_menu.cpp` für die vorgesehene Schnittstelle `psx_menu_set_provider` (psx_menu_host.h). Er zeichnet mit demselben Code wie der Launcher (`shared/menu/menu.*`). psxrecomp und recomp-ui bleiben unverändert.
+- **Verhalten:** Weiter, Einstellungen (Bild & Ton, Tasten), Neu starten, Spiel beenden (zurück ins Hauptmenü); die letzten beiden fragen nach. Nach dem Schließen bleibt das Spiel stehen, bis alle Tasten losgelassen sind. „Ruhige 3D-Grafik“ und „Fernseher“ wirken erst nach einem Neustart; anders als das alte Menü startet dieses nicht von selbst neu, damit kein Spielstand verloren geht.
+- **Weggelassen:** Renderer, Render-Threads, Controller-Port und Disc neu einlegen (technisch; das alte Startfenster bleibt).
+- **Android:** behält das recomp-ui-Menü mit großen Touch-Zeilen (`itf_game_menu_android.c`).
+
 ### 2026-12-29 · Eigenes Hauptmenü statt des psxrecomp-Startfensters
 - **Entscheidung (Nutzer):** Der Desktop-Launcher bekommt ein eigenes Hauptmenü wie die anderen Projekte des Nutzers (MadWorld, Zack & Wiki, Bazooka Sue, Höhlenwelt-Saga), im Look des Spiels. Es ersetzt das alte Startfenster von recomp-ui; dort wird alles gesteuert.
-- **Umsetzung:** Startseite und fünf Reiter (Bild & Ton, Steuerung, Tasten, Texturen, Spiele), bedienbar mit Maus, Tastatur und Gamepad. Zeichnen und Bedienung in `launcher/src/menu.*` (kennt keine Spiele), Werte in `menu_settings.*`, Aufbau in `main.cpp`. Spiele starten aus dem Menü mit `--no-launcher`; fehlt die Disc, erscheint das alte Fenster und fragt danach. `--autostart` ist unverändert.
-- **Folge:** psxrecomp und recomp-ui bleiben unverändert. Seltenes (Memory Cards, andere Disc, weitere Mods, Online-Spiel) steht weiter im alten Fenster, erreichbar unter „Spiele“ → „Alte Einstellungen“. Das Spielmenü (F10) und die Android-Startseite sehen noch aus wie vorher; Gamepads werden im Spielmenü belegt.
+- **Umsetzung:** Startseite und fünf Reiter (Bild & Ton, Steuerung, Tasten, Texturen, Spiele), bedienbar mit Maus, Tastatur und Gamepad. Zeichnen und Bedienung in `shared/menu/menu.*` (kennt keine Spiele), Werte in `menu_settings.*`, Aufbau in `launcher/src/main.cpp`. Spiele starten aus dem Menü mit `--no-launcher`; fehlt die Disc, erscheint das alte Fenster und fragt danach. `--autostart` ist unverändert.
+- **Folge:** psxrecomp und recomp-ui bleiben unverändert. Seltenes (Memory Cards, andere Disc, weitere Mods, Online-Spiel) steht weiter im alten Fenster, erreichbar unter „Spiele“ → „Alte Einstellungen“; dort werden auch Gamepad-Tasten belegt. Die Android-Startseite sieht noch aus wie vorher.
 - **Spieler 1:** Ohne Eintrag nähme ein Release-Build nur die Tastatur. Beim Start aus dem Menü wird deshalb „automatisch“ gespeichert.
 - **Verworfen:** Code aus Zack & Wiki übernehmen (GPL, dieses Projekt ist MIT); das recomp-ui-Fenster umgestalten (Submodul-Änderung).
 

@@ -87,17 +87,23 @@ Painter make_painter(ImDrawList* dl, const MenuArt& art) {
     return {dl, art, {(full.x - w) / 2, (full.y - h) / 2, w, h}, full, h / 720};
 }
 
-void draw_background(const Painter& p, float dim) {
-    p.dl->AddRectFilled({0, 0}, p.full, IM_COL32(7, 13, 34, 255));
-    if (p.art.background) {
-        // Füllend, die rechte Seite mit dem Läufer bleibt immer im Bild.
-        const float s = std::max(p.full.x / p.art.background_size.x, p.full.y / p.art.background_size.y);
-        const float uw = p.full.x / (p.art.background_size.x * s), uh = p.full.y / (p.art.background_size.y * s);
-        p.dl->AddImage(p.art.background, {0, 0}, p.full, {1 - uw, (1 - uh) / 2}, {1, (1 + uh) / 2});
-    }
-    if (dim > 0) {
-        p.dl->AddRectFilled({0, 0}, p.full, IM_COL32(5, 9, 24, (int)(dim * 255)));
-        return;
+void draw_background(const Painter& p, float dim, bool over_game = false) {
+    if (over_game) {
+        // Das Spiel bleibt sichtbar, damit man Bildänderungen gleich sieht.
+        p.dl->AddRectFilled({0, 0}, p.full, IM_COL32(5, 9, 24, dim > 0 ? 70 : 120));
+        if (dim > 0) return;
+    } else {
+        p.dl->AddRectFilled({0, 0}, p.full, IM_COL32(7, 13, 34, 255));
+        if (p.art.background) {
+            // Füllend, die rechte Seite mit dem Läufer bleibt immer im Bild.
+            const float s = std::max(p.full.x / p.art.background_size.x, p.full.y / p.art.background_size.y);
+            const float uw = p.full.x / (p.art.background_size.x * s), uh = p.full.y / (p.art.background_size.y * s);
+            p.dl->AddImage(p.art.background, {0, 0}, p.full, {1 - uw, (1 - uh) / 2}, {1, (1 + uh) / 2});
+        }
+        if (dim > 0) {
+            p.dl->AddRectFilled({0, 0}, p.full, IM_COL32(5, 9, 24, (int)(dim * 255)));
+            return;
+        }
     }
     const ImU32 dark = IM_COL32(5, 9, 24, 235), clear = IM_COL32(5, 9, 24, 0);
     const float a = p.box.x + 250 * p.u, b = p.box.x + 830 * p.u;
@@ -207,8 +213,12 @@ MenuEvent draw_home(MenuState& s, const MenuModel& m, const Painter& p, const In
     const int n = (int)m.home.size();
     if (n == 0) return ev;
     s.home_mark = std::clamp(s.home_mark, 0, n - 1);
-    draw_background(p, 0);
-    if (p.art.title) {
+    draw_background(p, 0, !m.title.empty());
+    if (!m.title.empty()) {
+        p.text(p.at(62, 84), "PAUSE", 20, true, kOrange, 0, 5);
+        p.text(p.at(60, 112), m.title, 50, true, kWhite, kSlant);
+        p.slanted(p.rect(58, 184, p.width(m.title, 50, true) / p.u + 8, 5), kRed, kOrange);
+    } else if (p.art.title) {
         const float w = 500, h = w * p.art.title_size.y / p.art.title_size.x;
         const ImVec2 a = p.at(56, 52), b = p.at(56 + w, 52 + h);
         p.dl->AddImage(p.art.title, a, b);
@@ -249,7 +259,13 @@ MenuEvent draw_home(MenuState& s, const MenuModel& m, const Painter& p, const In
         p.text(p.at(x, 670), v, 18, false, kText);
         x += std::max(150.0f, std::max(p.width(v, 18, false), p.width(st.first, 14, true, 2)) / p.u + 40);
     }
-    draw_hints(p, {{s.device == MenuDevice::Gamepad ? m.confirm : s.device == MenuDevice::Mouse ? "Klick" : "Enter", "Auswählen"}}, in);
+    std::vector<Hint> hints = {{s.device == MenuDevice::Gamepad ? m.confirm : s.device == MenuDevice::Mouse ? "Klick" : "Enter", "Auswählen"}};
+    if (!m.title.empty()) hints.push_back({s.device == MenuDevice::Gamepad ? m.back : "Esc", "Weiterspielen", true});
+    const bool mouse_back = draw_hints(p, hints, in);
+    if (!m.title.empty() && (in.back || mouse_back)) {
+        ev.type = MenuEvent::Close;
+        return ev;
+    }
 
     if (in.take || (in.click && over >= 0)) {
         ev.type = MenuEvent::Activate;
@@ -267,7 +283,7 @@ MenuEvent draw_page(MenuState& s, const MenuModel& m, const Painter& p, const In
     const ImVec2 mouse = ImGui::GetIO().MousePos;
     int go = in.prev ? (s.page + tabs - 1) % tabs : in.next ? (s.page + 1) % tabs : -1;
 
-    draw_background(p, .62f);
+    draw_background(p, .62f, !m.title.empty());
     // Reiter
     const bool pad = s.device == MenuDevice::Gamepad;
     p.dl->AddRectFilled({0, 0}, {p.full.x, p.box.y + 74 * p.u}, IM_COL32(5, 9, 24, 200));
@@ -443,6 +459,12 @@ void begin_canvas() {
 void menu_load_fonts(MenuArt& art, const std::string& dir) {
     static const ImWchar ranges[] = {0x20, 0xFF, 0x2013, 0x2026, 0};
     ImFontAtlas* atlas = ImGui::GetIO().Fonts;
+    // Fehlt eine Datei, bleibt die eingebaute Schrift statt eines Abbruchs.
+    for (const char* f : {"LatoLatin-Regular.ttf", "LatoLatin-Bold.ttf"}) {
+        FILE* file = ImFileOpen((dir + f).c_str(), "rb");
+        if (!file) return;
+        fclose(file);
+    }
     for (int i = 0; i < kMenuFontSizes; i++) {
         art.regular[i] = atlas->AddFontFromFileTTF((dir + "LatoLatin-Regular.ttf").c_str(), kSizes[i], nullptr, ranges);
         art.bold[i] = atlas->AddFontFromFileTTF((dir + "LatoLatin-Bold.ttf").c_str(), kSizes[i], nullptr, ranges);

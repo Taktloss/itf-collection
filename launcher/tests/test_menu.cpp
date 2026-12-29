@@ -180,6 +180,22 @@ static void test_mouse(float w, float h) {
     check(ev.type == MenuEvent::Cancel && st.page == -1, "Klick auf Zurück");
 }
 
+static void test_game_menu() {
+    std::printf("-- Spielmenü\n");
+    ImGui::GetIO().DisplaySize = ImVec2(1280, 720);
+    model.title = "SPIEL";
+    for (ImGuiKey k : {ImGuiKey_Escape, ImGuiKey_GamepadFaceRight}) {
+        reset(0);
+        check(tap(k).type == MenuEvent::Cancel && st.page == -1, "Zurück führt erst zur Startseite");
+        check(tap(k).type == MenuEvent::Close, "dann zurück ins Spiel");
+    }
+    reset();
+    check(click(1215, 688).type == MenuEvent::Close, "Klick auf Weiterspielen");
+    model.title.clear();
+    reset();
+    check(tap(ImGuiKey_Escape).type == MenuEvent::None, "Hauptmenü schließt nicht mit Esc");
+}
+
 static void test_guards() {
     std::printf("-- Sperren\n");
     ImGuiIO& io = ImGui::GetIO();
@@ -246,6 +262,7 @@ int main() {
     test_mouse(1280, 720);
     test_mouse(854, 480);
     test_mouse(3440, 1440);
+    test_game_menu();
     test_guards();
     ImGui::DestroyContext();
     std::printf("%d Fehler\n", failures);
