@@ -30,3 +30,6 @@ void shared_settings_collect(const std::string& config_dir, const std::string& g
 std::string shared_settings_load(const std::string& config_dir, const std::string& game_dir);
 // Schreibt die gemeinsame settings.toml (Grafik-Preset im Launcher).
 bool shared_settings_store(const std::string& config_dir, const std::string& text);
+// Kleine Textdateien (keybinds.ini, state.toml). Schreiben über eine Nachbardatei.
+bool text_file_read(const std::string& path, std::string& text);
+bool text_file_write(const std::string& path, const std::string& text);

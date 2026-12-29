@@ -2,7 +2,8 @@
 //
 // Listet die gebauten Spiele, startet das gewählte als Kindprozess und zeigt
 // nach dessen Ende wieder das Menü ("Zurück zum Menü" = Spiel beenden).
-// Disc-Wahl und Einstellungen übernimmt recomp-ui im jeweiligen Spiel.
+// Einstellungen stehen im Hauptmenü (menu.h); das Spiel startet ohne das
+// recomp-ui-Fenster (--no-launcher). Das bleibt über „Alte Einstellungen“ erreichbar.
 //
 // Aufruf: itf-collection [--games-dir <ordner>] [--games-root <ordner>]
 //                        [--hidden] [--shot <png>]
@@ -28,6 +29,8 @@
 //                  Installation, Arbeit der Seite starten (Tests, Bildschirmfotos)
 //   --android-page <n>  Ablauf „Android-APK bauen“ auf Seite n öffnen
 //                  (1 Werkzeuge, 2 Bauen, 3 Aufs Handy; Tests, Bildschirmfotos)
+//   --menu-page <n>  Einstellungen auf Reiter n öffnen (0 Bild … 4 Spiele; Bildschirmfotos)
+//   --window <b>x<h>  Fenstergröße (Standard 1280x720; Tests)
 //   --shot-delay <ms> Bildschirmfoto erst nach ms Millisekunden (Standard: Bild 5)
 //   --setup        Setup ohne Oberfläche (setup_headless.h): Discs prüfen,
 //                  bauen, nach <projekt>/play installieren. Danach beenden.
@@ -38,12 +41,17 @@
 //                  durch die Spiel-ID ersetzt (Tests)
 #include "games.h"
 #include "graphics_presets.h"
+#include "menu.h"
+#include "menu_art.h"
+#include "menu_settings.h"
 #include "setup_android.h"
+#include "setup_files.h"
 #include "setup_headless.h"
 #include "setup_logic.h"
 #include "setup_wizard.h"
 #include "shared_settings.h"
 #include "texture_pack_import.h"
+#include "texture_pack_rules.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
@@ -56,9 +64,11 @@
 #include "stb_image_write.h"
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
+#define STBI_ONLY_JPEG
 #include "stb_image.h"
 #include "app_icon.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #ifdef _WIN32
@@ -93,6 +103,8 @@ struct Options {
     int setup_page = -1;
     int android_page = 0;
     int shot_delay = 0;
+    int menu_page = -1;
+    int window_w = 1280, window_h = 720;
     HeadlessOptions headless;
     std::vector<std::string> game_args;  // nach "--"
 };
@@ -202,14 +214,6 @@ void presets_refresh(PresetState& ps, const std::string& config_dir) {
     ps.current = graphics_presets_match(ps.presets, shared_settings_load(config_dir, ps.game_dir));
 }
 
-void presets_choose(PresetState& ps, const std::string& config_dir, int index) {
-    const std::string now = shared_settings_load(config_dir, ps.game_dir);
-    if (shared_settings_store(config_dir, graphics_presets_apply(now, ps.presets[index]))) {
-        SDL_Log("itf-collection: Grafik-Preset %s", ps.presets[index].name.c_str());
-        ps.current = index;
-    }
-}
-
 bool write_shot(SDL_Window* window, const std::string& path) {
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(window, &w, &h);
@@ -242,6 +246,18 @@ Options parse_args(int argc, char** argv) {
             std::string n;
             next(n);
             o.shot_delay = SDL_atoi(n.c_str());
+        } else if (a == "--menu-page") {
+            std::string n;
+            next(n);
+            o.menu_page = SDL_atoi(n.c_str());
+        } else if (a == "--window") {
+            std::string n;
+            next(n);
+            int w = 0, h = 0;
+            if (SDL_sscanf(n.c_str(), "%dx%d", &w, &h) == 2 && w >= 320 && h >= 200) {
+                o.window_w = w;
+                o.window_h = h;
+            }
         } else if (a == "--android-page") {
             std::string n;
             next(n);
@@ -341,18 +357,268 @@ void texture_start(TextureImport& t, const std::vector<GameEntry>& games, int ga
 void apply_style() {
     ImGuiStyle& s = ImGui::GetStyle();
     ImGui::StyleColorsDark();
-    s.WindowRounding = 0.0f;
+    s.WindowRounding = 6.0f;
     s.FrameRounding = 6.0f;
     s.ChildRounding = 8.0f;
     s.FramePadding = ImVec2(14, 10);
     s.ItemSpacing = ImVec2(12, 12);
     ImVec4* c = s.Colors;
-    c[ImGuiCol_WindowBg] = ImVec4(0.06f, 0.07f, 0.11f, 1.0f);
+    c[ImGuiCol_WindowBg] = ImVec4(0.043f, 0.075f, 0.19f, 0.94f);
     c[ImGuiCol_ChildBg] = ImVec4(0.10f, 0.12f, 0.18f, 1.0f);
-    c[ImGuiCol_Button] = ImVec4(0.15f, 0.35f, 0.75f, 1.0f);
-    c[ImGuiCol_ButtonHovered] = ImVec4(0.22f, 0.45f, 0.90f, 1.0f);
-    c[ImGuiCol_ButtonActive] = ImVec4(0.12f, 0.28f, 0.62f, 1.0f);
+    c[ImGuiCol_Button] = ImVec4(0.13f, 0.22f, 0.43f, 1.0f);
+    c[ImGuiCol_ButtonHovered] = ImVec4(0.78f, 0.20f, 0.12f, 1.0f);
+    c[ImGuiCol_ButtonActive] = ImVec4(0.62f, 0.15f, 0.09f, 1.0f);
     c[ImGuiCol_NavHighlight] = ImVec4(0.95f, 0.75f, 0.20f, 1.0f);
+}
+
+// ---- Hauptmenü --------------------------------------------------------------
+
+struct MenuApp {
+    std::string config_dir;
+    std::string settings, keybinds;  // gemeinsame settings.toml und keybinds.ini
+    std::string message;
+    int confirm_remove = -1;         // Spiel, dessen Texturpaket gleich gelöscht wird
+    int capture_player = -1;         // läuft gerade „Taste drücken“?
+    std::string capture_action;
+    Uint64 capture_until = 0;
+};
+
+void menu_reload(MenuApp& a, const std::vector<GameEntry>& games) {
+    std::string dir;
+    for (const auto& g : games)
+        if (dir.empty() && !g.exe_path.empty()) dir = g.exe_dir;
+    a.settings = shared_settings_load(a.config_dir, dir);
+    if (!text_file_read(a.config_dir + "keybinds.ini", a.keybinds) && !dir.empty())
+        text_file_read(dir + "keybinds.ini", a.keybinds);
+}
+
+void menu_store(MenuApp& a) {
+    // Beide zusammen: shared_settings_apply übernimmt nur, wenn es eine settings.toml gibt.
+    bool ok = shared_settings_store(a.config_dir, a.settings);
+    if (!a.keybinds.empty()) ok = text_file_write(a.config_dir + "keybinds.ini", a.keybinds) && ok;
+    if (!ok) a.message = "Einstellungen lassen sich nicht speichern: " + a.config_dir;
+}
+
+std::vector<PadInfo> connected_pads() {
+    std::vector<PadInfo> out;
+    int n = 0;
+    SDL_JoystickID* ids = SDL_GetGamepads(&n);
+    for (int i = 0; i < n; i++) {
+        char guid[64] = "";
+        SDL_GUIDToString(SDL_GetGamepadGUIDForID(ids[i]), guid, sizeof(guid));
+        const char* name = SDL_GetGamepadNameForID(ids[i]);
+        bool seen = false;  // gleiche Modelle haben dieselbe GUID
+        for (const auto& p : out) seen = seen || p.guid == guid;
+        if (!seen) out.push_back({guid, name ? name : "Gamepad"});
+    }
+    SDL_free(ids);
+    return out;
+}
+
+std::string pad_label(SDL_GamepadButton button, const char* fallback) {
+    int n = 0;
+    std::string out = fallback;
+    SDL_JoystickID* ids = SDL_GetGamepads(&n);
+    if (n > 0) {
+        switch (SDL_GetGamepadButtonLabelForType(SDL_GetGamepadTypeForID(ids[0]), button)) {
+        case SDL_GAMEPAD_BUTTON_LABEL_A: out = "A"; break;
+        case SDL_GAMEPAD_BUTTON_LABEL_B: out = "B"; break;
+        case SDL_GAMEPAD_BUTTON_LABEL_CROSS: out = "Kreuz"; break;
+        case SDL_GAMEPAD_BUTTON_LABEL_CIRCLE: out = "Kreis"; break;
+        default: break;
+        }
+    }
+    SDL_free(ids);
+    return out;
+}
+
+// Aufdruck der Taste auf der Tastatur des Spielers (die Datei nennt die Lage).
+std::string key_text(const std::string& name) {
+    if (name == "None") return "-";
+    const SDL_Scancode sc = SDL_GetScancodeFromName(name.c_str());
+    const char* shown = sc == SDL_SCANCODE_UNKNOWN ? "" : SDL_GetKeyName(SDL_GetKeyFromScancode(sc, SDL_KMOD_NONE, false));
+    const std::string s = shown && *shown ? shown : name;
+    static const char* const names[][2] = {{"Return", "Enter"}, {"Space", "Leertaste"}, {"Up", "Pfeil hoch"},
+        {"Down", "Pfeil runter"}, {"Left", "Pfeil links"}, {"Right", "Pfeil rechts"}, {"Left Shift", "Umschalt links"},
+        {"Right Shift", "Umschalt rechts"}, {"Left Ctrl", "Strg links"}, {"Right Ctrl", "Strg rechts"}};
+    for (const auto& n : names)
+        if (s == n[0]) return n[1];
+    return s;
+}
+
+bool disc_ready(const GameEntry& g) {
+    std::string disc = read_disc_cfg(g.exe_dir);
+    if (file_exists(disc)) return true;
+    std::string own;
+    text_file_read(g.exe_dir + "settings.toml", own);
+    disc = ini_get(own, "disc", "path");
+    return disc.size() > 2 && file_exists(disc.substr(1, disc.size() - 2));
+}
+
+constexpr const char* kWideValues[] = {"", "16:9", "16:10", "auto"};
+constexpr const char* kWideNames[] = {"4:3 (Original)", "16:9", "16:10", "Wie Fenster"};
+
+int wide_index(const std::vector<GameEntry>& games) {
+    for (const auto& g : games) {
+        if (g.exe_path.empty()) continue;
+        std::string state;
+        text_file_read(g.exe_dir + "mods/state.toml", state);
+        const std::string aspect = mod_state_widescreen(state);
+        for (int i = 0; i < 4; i++)
+            if (aspect == kWideValues[i]) return i;
+        return 0;
+    }
+    return 0;
+}
+
+bool wide_choose(const std::vector<GameEntry>& games, int index) {
+    bool ok = true;
+    for (const auto& g : games) {
+        if (g.exe_path.empty()) continue;
+        std::string state;
+        text_file_read(g.exe_dir + "mods/state.toml", state);
+        ok = text_file_write(g.exe_dir + "mods/state.toml",
+                             mod_state_set_widescreen(state, kWideValues[index],
+                                                      bundled_version(g.exe_dir, "itf.enhancement.widescreen"))) && ok;
+    }
+    return ok;
+}
+
+struct MenuExtras {
+    bool project = false;    // Quellpaket: Einrichten möglich
+    bool android = false;    // APK-Bau möglich
+    bool tex_busy = false;
+    size_t tex_done = 0, tex_total = 0;
+    int wide = 0;
+    std::vector<PadInfo> pads;
+    std::vector<bool> discs;
+};
+
+MenuModel menu_model(const MenuApp& a, const std::vector<GameEntry>& games, const PresetState& presets,
+                     const std::vector<bool>& textures, const MenuExtras& x) {
+    using K = MenuRow;
+    MenuModel m;
+    int ready = 0;
+    for (size_t i = 0; i < games.size(); i++) {
+        const GameEntry& g = games[i];
+        const bool ok = !g.exe_path.empty();
+        ready += ok;
+        if (!ok && !x.project) continue;  // nur eine Disc: das andere Spiel fehlt einfach
+        std::string label = g.meta->title;
+        const std::string prefix = "International ";
+        if (label.rfind(prefix, 0) == 0) label.erase(0, prefix.size());
+        std::transform(label.begin(), label.end(), label.begin(), [](unsigned char c) { return (char)std::toupper(c); });
+        m.home.push_back({std::string("play:") + g.meta->id, label,
+                          !ok ? "einrichten" : x.discs[i] ? g.meta->year : "Disc fehlt", !ok});
+    }
+    m.home.push_back({"settings", "EINSTELLUNGEN", ""});
+    m.home.push_back({"quit", "BEENDEN", ""});
+
+    auto choice = [&](const Setting& s) {
+        return MenuRow{K::Choice, s.id, s.label, setting_label(s, a.settings), "", s.help};
+    };
+    MenuTab picture{"BILD & TON", {}};
+    if (!presets.presets.empty()) {
+        picture.rows.push_back({K::Section, "", "Schnellauswahl"});
+        picture.rows.push_back({K::Choice, "preset", "Grafik",
+                                presets.current >= 0 ? presets.presets[presets.current].label : "Eigene", "",
+                                "Stellt die Zeilen unter Bildqualität passend ein. Danach lässt sich jede einzeln ändern."});
+    }
+    for (const auto& s : picture_settings()) {
+        if (s.id == "fullscreen") picture.rows.push_back({K::Section, "", "Bildschirm"});
+        if (s.id == "resolution") {
+            picture.rows.push_back({K::Choice, "wide", "Format", kWideNames[x.wide], "",
+                                    "Breitbild zeigt in den Wettkämpfen mehr vom Stadion. Menüs bleiben 4:3. Experimentell."});
+            picture.rows.push_back({K::Section, "", "Bildqualität"});
+        }
+        picture.rows.push_back(choice(s));
+    }
+    const int volume = volume_get(a.settings);
+    picture.rows.push_back({K::Section, "", "Ton"});
+    picture.rows.push_back({K::Slider, "volume", "Lautstärke", std::to_string(volume) + " %", "", "", true, volume / 100.0f});
+
+    MenuTab control{"STEUERUNG", {{K::Section, "", "Wer spielt womit"}}};
+    for (int i = 0; i < kMenuPlayers; i++) control.rows.push_back(choice(device_setting(i, x.pads, a.settings)));
+    control.rows.push_back({K::Section, "", "Hämmern"});
+    control.rows.push_back(choice(mash_setting()));
+
+    MenuTab keys{"TASTEN", {{K::Section, "", "Tastatur", "Spieler 1", "Spieler 2"}}};
+    for (const auto& k : key_actions())
+        keys.rows.push_back({K::Keys, "key:" + k.key, k.label, key_text(key_name(a.keybinds, 0, k.key)),
+                             key_text(key_name(a.keybinds, 1, k.key)),
+                             "Eine Taste gehört immer zu einer Aktion. Gamepads belegst du im Spielmenü (F10).", !a.keybinds.empty()});
+
+    MenuTab tex{"TEXTUREN", {}}, setup{"SPIELE", {}};
+    for (size_t i = 0; i < games.size(); i++) {
+        const GameEntry& g = games[i];
+        if (g.exe_path.empty()) continue;
+        const std::string id = g.meta->id;
+        const bool own = i < textures.size() && textures[i];
+        tex.rows.push_back({K::Section, "", g.meta->title});
+        tex.rows.push_back({K::Info, "", "Benutzt", own ? "eigenes Paket" : "Original"});
+        const std::string help = std::string("DuckStation-Paket für ") + g.meta->serial + (own ? ". Ersetzt das vorhandene, eigene Dumps bleiben." : ".");
+        tex.rows.push_back({K::Button, "texzip:" + id, "Paket importieren", "ZIP-Datei wählen", "", help, !x.tex_busy});
+        tex.rows.push_back({K::Button, "texdir:" + id, "", "Ordner wählen", "", help, !x.tex_busy});
+        tex.rows.push_back({K::Button, "texdel:" + id, "Paket entfernen", a.confirm_remove == (int)i ? "Wirklich entfernen?" : "Entfernen",
+                            "", "Danach gelten wieder die Originaltexturen. Eigene Dumps bleiben.", own && !x.tex_busy});
+        const std::string disc = read_disc_cfg(g.exe_dir);
+        const size_t slash = disc.find_last_of("/\\");
+        setup.rows.push_back({K::Section, "", g.meta->title});
+        setup.rows.push_back({K::Info, "", "Disc", x.discs[i] ? (disc.empty() ? "bereit" : disc.substr(slash == std::string::npos ? 0 : slash + 1)) : "nicht gefunden"});
+        setup.rows.push_back({K::Button, "old:" + id, "Alte Einstellungen", "Öffnen", "",
+                              "Das Fenster von psxrecomp, für Seltenes: Memory Cards, andere Disc, weitere Mods, Online-Spiel."});
+    }
+    if (x.tex_busy) {
+        const int pct = x.tex_total ? (int)(100 * x.tex_done / x.tex_total) : 0;
+        m.message = "Texturpaket wird importiert ... " + std::to_string(pct) + " %";
+    }
+    if (x.project) {
+        setup.rows.push_back({K::Section, "", "Einrichten"});
+        setup.rows.push_back({K::Button, "wizard", "Spiel hinzufügen oder neu bauen", "Assistent öffnen", "",
+                              "Prüft deine Disc und baut das Spiel daraus.", !x.tex_busy});
+#ifndef _WIN32
+        // Nur Linux: die APK baut tools/itf_android.py mit Android-NDK.
+        setup.rows.push_back({K::Button, "android", "App für Android", "APK bauen", "",
+                              x.android ? "Baut eine APK mit deinen eingerichteten Spielen." : "Erst ein Spiel einrichten.",
+                              x.android && !x.tex_busy});
+#endif
+    }
+    m.tabs = {picture, control, keys};
+    if (!tex.rows.empty()) m.tabs.push_back(tex);
+    if (!setup.rows.empty()) m.tabs.push_back(setup);
+
+    m.status.push_back({"SPIELE", ready == 1 ? "1 bereit" : std::to_string(ready) + " bereit"});
+    m.status.push_back({"SPIELER 1", setting_label(device_setting(0, x.pads, a.settings), a.settings)});
+    if (!presets.presets.empty())
+        m.status.push_back({"GRAFIK", presets.current >= 0 ? presets.presets[presets.current].label : "Eigene"});
+    if (m.message.empty()) m.message = a.message;
+    if (a.capture_player >= 0) {
+        for (const auto& k : key_actions())
+            if (k.key == a.capture_action) m.capture = "Spieler " + std::to_string(a.capture_player + 1) + ": Taste für " + k.label;
+    }
+    m.confirm = pad_label(SDL_GAMEPAD_BUTTON_SOUTH, "A");
+    m.back = pad_label(SDL_GAMEPAD_BUTTON_EAST, "B");
+    return m;
+}
+
+ImTextureID load_texture(const unsigned char* data, size_t size, ImVec2* dim) {
+    int w = 0, h = 0, comp = 0;
+    unsigned char* px = stbi_load_from_memory(data, (int)size, &w, &h, &comp, 4);
+    if (!px) {
+        SDL_Log("itf-collection: Menübild: %s", stbi_failure_reason());
+        return 0;
+    }
+    GLuint tex = 0;
+    glGenTextures(1, &tex);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F /* GL_CLAMP_TO_EDGE */);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    stbi_image_free(px);
+    *dim = ImVec2((float)w, (float)h);
+    return (ImTextureID)tex;
 }
 
 // Windows: der Launcher ist ein GUI-Programm ohne Konsole. Für --setup an
@@ -418,7 +684,7 @@ int main(int argc, char** argv) {
                             SDL_WINDOW_HIGH_PIXEL_DENSITY;
     if (opt.hidden) flags |= SDL_WINDOW_HIDDEN;
     SDL_Window* window = SDL_CreateWindow("International Track & Field Collection",
-                                          960, 600, flags);
+                                          opt.window_w, opt.window_h, flags);
     if (!window) {
         SDL_Log("itf-collection: Fenster: %s", SDL_GetError());
         return 1;
@@ -453,14 +719,20 @@ int main(int argc, char** argv) {
     ImFont* font_title = io.Fonts->AddFontFromFileTTF((font_dir + "LatoLatin-Bold.ttf").c_str(), 34.0f * scale);
     if (!font_body) font_body = io.Fonts->AddFontDefault();
     if (!font_title) font_title = font_body;
+    MenuArt art;
+    menu_load_fonts(art, font_dir);
     apply_style();
     ImGui::GetStyle().ScaleAllSizes(scale);
     ImGui_ImplSDL3_InitForOpenGL(window, gl);
     ImGui_ImplOpenGL3_Init("#version 330");
 
-    int selected = -1;
-    for (int i = 0; i < (int)games.size(); i++)
-        if (!games[i].exe_path.empty()) { selected = i; break; }
+    {
+        size_t n = 0;
+        const unsigned char* data = menu_background_jpg(&n);
+        art.background = load_texture(data, n, &art.background_size);
+        data = menu_title_png(&n);
+        art.title = load_texture(data, n, &art.title_size);
+    }
 
     PresetState presets;
     presets_load(presets, games);
@@ -468,6 +740,23 @@ int main(int argc, char** argv) {
 
     TextureImport tex;
     texture_refresh(tex, games);
+
+    MenuApp app;
+    app.config_dir = opt.config_dir;
+    MenuState menu;
+    MenuExtras extras;
+    // Was auf der Platte steht, nur bei Änderungen lesen, nicht in jedem Bild.
+    auto refresh_menu = [&]() {
+        menu_reload(app, games);
+        extras.project = !project_root.empty();
+        extras.android = !project_root.empty() && android_games_ready(project_root);
+        extras.wide = wide_index(games);
+        extras.pads = connected_pads();
+        extras.discs.clear();
+        for (const auto& g : games) extras.discs.push_back(!g.exe_path.empty() && disc_ready(g));
+    };
+    refresh_menu();
+    if (opt.menu_page >= 0) menu.page = opt.menu_page;
 
     Wizard wizard;
     AndroidWizard android;
@@ -480,6 +769,7 @@ int main(int argc, char** argv) {
     int frame = 0;
     bool running = true;
     int pending_launch = -1;
+    bool old_window = false;  // nächster Start mit dem recomp-ui-Fenster
     std::vector<int> queue;  // --autostart: Spiele nacheinander
     if (!opt.autostart.empty()) {
         std::string list = opt.autostart + ",";
@@ -517,6 +807,27 @@ int main(int argc, char** argv) {
     while (running) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
+            if (app.capture_player >= 0 && ev.type == SDL_EVENT_KEY_DOWN) {
+                // „Taste drücken“: die Taste geht nur hierher, nicht ins Menü.
+                if (ev.key.repeat) continue;
+                const std::string name = SDL_GetScancodeName(ev.key.scancode);
+                if (ev.key.scancode == SDL_SCANCODE_ESCAPE) {
+                    app.capture_player = -1;
+                } else if (ev.key.scancode == SDL_SCANCODE_DELETE || !key_reserved(name)) {
+                    app.keybinds = key_assign(app.keybinds, app.capture_player, app.capture_action,
+                                              ev.key.scancode == SDL_SCANCODE_DELETE ? "None" : name);
+                    app.message.clear();
+                    menu_store(app);
+                    app.capture_player = -1;
+                } else {
+                    app.message = "Diese Taste braucht das Spiel selbst (Menü, Vorspulen). Bitte eine andere.";
+                    app.capture_player = -1;
+                }
+                menu.wait_release = true;
+                continue;
+            }
+            if (ev.type == SDL_EVENT_GAMEPAD_ADDED || ev.type == SDL_EVENT_GAMEPAD_REMOVED)
+                extras.pads = connected_pads();
             ImGui_ImplSDL3_ProcessEvent(&ev);
             if (ev.type == SDL_EVENT_QUIT) running = false;
             if (ev.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) running = false;
@@ -526,16 +837,23 @@ int main(int argc, char** argv) {
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
 
-        const ImGuiViewport* vp = ImGui::GetMainViewport();
-        ImGui::SetNextWindowPos(vp->Pos);
-        ImGui::SetNextWindowSize(vp->Size);
-        ImGui::Begin("##main", nullptr,
-                     ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-                         ImGuiWindowFlags_NoSavedSettings);
+        const bool assistant = android.open || wizard.open;
+        if (assistant) {
+            ImVec2 pos, size;
+            menu_backdrop(art, &pos, &size);
+            ImGui::SetNextWindowPos(pos);
+            ImGui::SetNextWindowSize(size);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(24 * scale, 20 * scale));
+            ImGui::Begin("##main", nullptr,
+                         ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
+                             ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
+            ImGui::PopStyleVar();
+        }
         if (android.open) {
             if (android_draw(android, font_title)) {
                 android_shutdown(android);
                 android.open = false;
+                menu.wait_release = true;
             }
         } else if (wizard.open) {
             bool any_ready = false;
@@ -556,25 +874,17 @@ int main(int argc, char** argv) {
                 texture_refresh(tex, games);
                 presets_load(presets, games);
                 presets_refresh(presets, opt.config_dir);
-                selected = -1;
-                for (int i = 0; i < (int)games.size(); i++)
-                    if (!games[i].exe_path.empty()) { selected = i; break; }
+                refresh_menu();
+                menu = MenuState();
                 if (to_android) android_open(android, wctx);
             }
-        } else {  // Startseite mit den Spielen
-        ImGui::PushFont(font_title);
-        ImGui::TextUnformatted("International Track & Field Collection");
-        ImGui::PopFont();
-        ImGui::TextDisabled("Spiel wählen. Disc und Einstellungen stellst du im Spiel ein.");
-        ImGui::Separator();
-
-        // Fertigen Import abholen, gewählte Quelle starten.
-        if (tex.finished.exchange(false)) {
-            if (tex.worker.joinable()) tex.worker.join();
-            tex.busy = false;
-            texture_refresh(tex, games);
-        }
-        {
+        } else {
+            // Fertigen Import abholen, gewählte Quelle starten.
+            if (tex.finished.exchange(false)) {
+                if (tex.worker.joinable()) tex.worker.join();
+                tex.busy = false;
+                texture_refresh(tex, games);
+            }
             std::string picked;
             int picked_game = -1;
             {
@@ -582,163 +892,95 @@ int main(int argc, char** argv) {
                 picked.swap(tex.picked);
                 picked_game = tex.picked_game;
                 tex.picked_game = -1;
+                if (!tex.result.empty()) app.message.swap(tex.result);
+                tex.result.clear();
+                extras.tex_busy = tex.busy || tex.dialog_game >= 0;
             }
-            if (!picked.empty() && picked_game >= 0 && !tex.busy)
-                texture_start(tex, games, picked_game, picked);
-        }
-        bool dialog_open;
-        {
-            std::lock_guard<std::mutex> lock(tex.mutex);
-            dialog_open = tex.dialog_game >= 0;
-        }
-        const bool tex_busy = tex.busy || dialog_open;
-        static int tex_popup_game = -1;
-        bool open_import_popup = false, open_remove_popup = false;
+            if (!picked.empty() && picked_game >= 0 && !tex.busy) texture_start(tex, games, picked_game, picked);
+            extras.tex_done = tex.done;
+            extras.tex_total = tex.total;
+            if (app.capture_player >= 0 && SDL_GetTicks() > app.capture_until) app.capture_player = -1;
 
-        for (int i = 0; i < (int)games.size(); i++) {
-            const GameEntry& g = games[i];
-            const bool ready = !g.exe_path.empty();
-            const float card_h = (ready ? 136.0f : 96.0f) * scale;
-            ImGui::PushID(i);
-            ImGui::BeginChild("card", ImVec2(0, card_h), ImGuiChildFlags_Borders);
-            ImGui::BeginDisabled(!ready);
-            const std::string label = std::string(g.meta->title) + "##sel";
-            if (ImGui::Selectable(label.c_str(), selected == i, ImGuiSelectableFlags_AllowDoubleClick,
-                                  ImVec2(0, 0))) {
-                selected = i;
-                if (ImGui::IsMouseDoubleClicked(0)) pending_launch = i;
-            }
-            if (ImGui::IsItemFocused() && ready) selected = i;
-            ImGui::TextDisabled("%s · %s · %s", g.meta->year, g.meta->serial,
-                                ready ? "bereit" : "nicht gebaut (Disc fehlt?)");
-            ImGui::EndDisabled();
-            if (ready) {
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextUnformatted(i < (int)tex.present.size() && tex.present[i]
-                                           ? "Texturen: eigenes Paket" : "Texturen: original");
-                ImGui::SameLine();
-                ImGui::BeginDisabled(tex_busy);
-                if (ImGui::SmallButton("Texturpaket importieren...")) {
-                    tex_popup_game = i;
-                    open_import_popup = true;
-                }
-                ImGui::SameLine();
-                ImGui::BeginDisabled(i >= (int)tex.present.size() || !tex.present[i]);
-                if (ImGui::SmallButton("Entfernen")) {
-                    tex_popup_game = i;
-                    open_remove_popup = true;
-                }
-                ImGui::EndDisabled();
-                ImGui::EndDisabled();
-            }
-            ImGui::EndChild();
-            ImGui::PopID();
-        }
+            const MenuModel model = menu_model(app, games, presets, tex.present, extras);
+            if (menu.page >= (int)model.tabs.size()) menu.page = -1;
+            const int page = menu.page, mark = menu.mark, home = menu.home_mark;
+            const MenuEvent act = menu_draw(menu, model, art);
+            // Meldung und Rückfrage gelten nur, bis man weitergeht.
+            if (act.type != MenuEvent::None || page != menu.page || mark != menu.mark || home != menu.home_mark)
+                app.message.clear();
+            const std::string id = act.id, arg = id.find(':') == std::string::npos ? "" : id.substr(id.find(':') + 1);
+            int game = -1;
+            for (int i = 0; i < (int)games.size(); i++)
+                if (arg == games[i].meta->id) game = i;
+            const int asked = app.confirm_remove;
+            if (act.type != MenuEvent::None || mark != menu.mark || page != menu.page) app.confirm_remove = -1;
 
-        if (open_import_popup) ImGui::OpenPopup("Texturpaket importieren");
-        if (open_remove_popup) ImGui::OpenPopup("Texturpaket entfernen");
-        if (ImGui::BeginPopupModal("Texturpaket importieren", nullptr,
-                                   ImGuiWindowFlags_AlwaysAutoResize)) {
-            const int gi = tex_popup_game;
-            ImGui::Text("Texturpaket für %s wählen:", games[gi].meta->title);
-            ImGui::TextDisabled("ZIP-Datei oder Ordner (z. B. ein DuckStation-Paket für %s).",
-                                games[gi].meta->serial);
-            if (gi < (int)tex.present.size() && tex.present[gi])
-                ImGui::TextColored(ImVec4(0.95f, 0.75f, 0.20f, 1.0f),
-                                   "Das vorhandene Texturpaket wird ersetzt. Eigene Dumps bleiben.");
-            auto pick = [&](bool folder) {
-                {
-                    std::lock_guard<std::mutex> lock(tex.mutex);
-                    tex.dialog_game = gi;
-                }
-                if (folder) {
-                    SDL_ShowOpenFolderDialog(on_texture_pick, &tex, window, nullptr, false);
+            if (act.type == MenuEvent::Cancel) {
+                app.capture_player = -1;
+            } else if (act.type == MenuEvent::Slide && id == "volume") {
+                const std::string next = volume_set(app.settings, (int)(act.fraction * 20 + .5f) * 5);
+                if (next != app.settings) { app.settings = next; menu_store(app); }
+            } else if (act.type == MenuEvent::Change) {
+                if (id == "preset") {
+                    const int n = (int)presets.presets.size();
+                    const int next = presets.current < 0 ? (act.dir > 0 ? 0 : n - 1) : (presets.current + act.dir + n) % n;
+                    app.settings = graphics_presets_apply(app.settings, presets.presets[next]);
+                } else if (id == "wide") {
+                    extras.wide = (extras.wide + act.dir + 4) % 4;
+                    if (!wide_choose(games, extras.wide)) app.message = "Format lässt sich nicht speichern.";
+                } else if (id == "volume") {
+                    app.settings = volume_set(app.settings, volume_get(app.settings) + act.dir * 5);
                 } else {
-                    static const SDL_DialogFileFilter filters[] = {{"ZIP-Archiv", "zip"}};
-                    SDL_ShowOpenFileDialog(on_texture_pick, &tex, window, filters, 1, nullptr, false);
+                    std::vector<Setting> all = picture_settings();
+                    all.push_back(mash_setting());
+                    for (int i = 0; i < kMenuPlayers; i++) all.push_back(device_setting(i, extras.pads, app.settings));
+                    for (const auto& s : all)
+                        if (s.id == id) app.settings = setting_step(s, app.settings, act.dir);
                 }
-                ImGui::CloseCurrentPopup();
-            };
-            if (ImGui::Button("ZIP-Datei...")) pick(false);
-            ImGui::SameLine();
-            if (ImGui::Button("Ordner...")) pick(true);
-            ImGui::SameLine();
-            if (ImGui::Button("Abbrechen")) ImGui::CloseCurrentPopup();
-            ImGui::EndPopup();
-        }
-        if (ImGui::BeginPopupModal("Texturpaket entfernen", nullptr,
-                                   ImGuiWindowFlags_AlwaysAutoResize)) {
-            const int gi = tex_popup_game;
-            ImGui::Text("Texturpaket von %s entfernen? Eigene Dumps bleiben.", games[gi].meta->title);
-            if (ImGui::Button("Entfernen")) {
-                std::string error;
-                const bool ok = texture_pack_remove(games[gi].exe_dir, games[gi].meta->serial, error);
-                std::lock_guard<std::mutex> lock(tex.mutex);
-                tex.result = ok ? "Texturpaket von " + std::string(games[gi].meta->title) +
-                                      " entfernt. Wirkt beim nächsten Start."
-                                : "Texturpaket nicht entfernt: " + error;
-                texture_refresh(tex, games);
-                ImGui::CloseCurrentPopup();
-            }
-            ImGui::SameLine();
-            if (ImGui::Button("Abbrechen")) ImGui::CloseCurrentPopup();
-            ImGui::EndPopup();
-        }
-        if (tex.busy) {
-            const size_t total = tex.total, done = tex.done;
-            ImGui::ProgressBar(total ? (float)done / (float)total : 0.0f, ImVec2(-1, 0),
-                               "Texturpaket wird importiert...");
-        } else {
-            std::lock_guard<std::mutex> lock(tex.mutex);
-            if (!tex.result.empty()) ImGui::TextWrapped("%s", tex.result.c_str());
-        }
-
-        if (!presets.presets.empty()) {
-            ImGui::Spacing();
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted("Grafik");
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(260 * scale);
-            const char* shown = presets.current >= 0
-                ? presets.presets[presets.current].label.c_str() : "Eigene";
-            if (ImGui::BeginCombo("##preset", shown)) {
-                for (int i = 0; i < (int)presets.presets.size(); i++) {
-                    ImGui::PushID(i);
-                    if (ImGui::Selectable(presets.presets[i].label.c_str(), presets.current == i))
-                        presets_choose(presets, opt.config_dir, i);
-                    ImGui::PopID();
+                if (id != "wide") menu_store(app);
+                presets.current = graphics_presets_match(presets.presets, app.settings);
+            } else if (act.type == MenuEvent::Activate) {
+                if (id == "quit") {
+                    running = false;
+                } else if (id == "settings") {
+                    menu.page = 0;
+                    menu.mark = -1;
+                } else if (id == "wizard" || (id.rfind("play:", 0) == 0 && games[game].exe_path.empty())) {
+                    wizard_open(wizard, wctx, true);
+                } else if (id == "android") {
+                    android_open(android, wctx);
+                } else if (id.rfind("play:", 0) == 0 || id.rfind("old:", 0) == 0) {
+                    pending_launch = game;
+                    // Ohne Disc fragt das alte Fenster danach.
+                    old_window = id[0] == 'o' || !extras.discs[game];
+                } else if (id.rfind("key:", 0) == 0) {
+                    app.capture_player = act.column;
+                    app.capture_action = arg;
+                    app.capture_until = SDL_GetTicks() + 8000;
+                } else if (id.rfind("texdel:", 0) == 0) {
+                    if (asked != game) {
+                        app.confirm_remove = game;
+                    } else {
+                        std::string error;
+                        app.message = texture_pack_remove(games[game].exe_dir, games[game].meta->serial, error)
+                            ? "Texturpaket entfernt. Wirkt beim nächsten Start." : "Texturpaket nicht entfernt: " + error;
+                        texture_refresh(tex, games);
+                    }
+                } else if (id.rfind("texzip:", 0) == 0 || id.rfind("texdir:", 0) == 0) {
+                    {
+                        std::lock_guard<std::mutex> lock(tex.mutex);
+                        tex.dialog_game = game;
+                    }
+                    if (id.rfind("texdir:", 0) == 0) {
+                        SDL_ShowOpenFolderDialog(on_texture_pick, &tex, window, nullptr, false);
+                    } else {
+                        static const SDL_DialogFileFilter filters[] = {{"ZIP-Archiv", "zip"}};
+                        SDL_ShowOpenFileDialog(on_texture_pick, &tex, window, filters, 1, nullptr, false);
+                    }
                 }
-                ImGui::EndCombo();
             }
-            ImGui::SameLine();
-            ImGui::TextDisabled("Feineinstellung im Spielmenü");
         }
-
-        ImGui::Spacing();
-        const bool can_play = selected >= 0 && !games[selected].exe_path.empty() && !tex_busy;
-        ImGui::BeginDisabled(!can_play);
-        if (ImGui::Button("Spielen", ImVec2(200 * scale, 0))) pending_launch = selected;
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        if (ImGui::Button("Beenden", ImVec2(200 * scale, 0))) running = false;
-        if (!project_root.empty()) {
-            ImGui::SameLine();
-            ImGui::BeginDisabled(tex_busy);
-            if (ImGui::Button("Spiel hinzufügen / neu bauen...")) wizard_open(wizard, wctx, true);
-            ImGui::EndDisabled();
-#ifndef _WIN32
-            // Nur Linux: die APK baut tools/itf_android.py mit Android-NDK.
-            ImGui::SameLine();
-            ImGui::BeginDisabled(tex_busy || !android_games_ready(project_root));
-            if (ImGui::Button("Android-APK bauen...")) android_open(android, wctx);
-            ImGui::EndDisabled();
-            if (!android_games_ready(project_root) &&
-                ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                ImGui::SetTooltip("Erst ein Spiel einrichten");
-#endif
-        }
-        }  // Startseite
-        ImGui::End();
+        if (assistant) ImGui::End();
 
         ImGui::Render();
         int w = 0, h = 0;
@@ -769,10 +1011,25 @@ int main(int argc, char** argv) {
             for (auto& a : args)
                 for (size_t p; (p = a.find("{id}")) != std::string::npos;)
                     a.replace(p, 4, games[pending_launch].meta->id);
+            if (!from_queue && queue.empty()) {
+                args.insert(args.begin(), old_window ? "--launcher" : "--no-launcher");
+                // Ohne Wahl nähme das Spiel nur die Tastatur an.
+                if (ini_get(app.settings, "controller", "p1_device").empty()) {
+                    app.settings = ini_set(app.settings, "controller", "p1_device", "\"auto\"");
+                    menu_store(app);
+                }
+            }
             shared_settings_apply(opt.config_dir, games[pending_launch].exe_dir);
             run_game(games[pending_launch], window, args, &quit);
             shared_settings_collect(opt.config_dir, games[pending_launch].exe_dir);
             presets_refresh(presets, opt.config_dir);  // im Spiel geändert?
+            refresh_menu();
+            // Das Loslassen der Starttaste ging an run_game: für ImGui wäre sie
+            // sonst noch gedrückt und das Menü bliebe gesperrt.
+            io.ClearInputKeys();
+            io.ClearInputMouse();
+            menu.wait_release = true;
+            old_window = false;
             pending_launch = -1;
             const bool queue_done = !queue.empty() && queue_pos >= (int)queue.size();
             if (quit || opt.quit_after_game || queue_done) running = false;

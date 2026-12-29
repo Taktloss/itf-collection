@@ -25,3 +25,10 @@ bool texture_pack_plan(const std::vector<std::string>& paths,
 // andere bleibt zeichengleich.
 std::string mod_state_set_hd_textures(const std::string& state_text, bool enabled,
                                       const std::string& version);
+
+// Dasselbe für das Mod „Widescreen“ (itf.enhancement.widescreen). aspect ist
+// "16:9", "16:10" oder "auto"; leer schaltet es aus.
+std::string mod_state_set_widescreen(const std::string& state_text, const std::string& aspect,
+                                     const std::string& version);
+// Gewähltes Seitenverhältnis, leer = Mod aus.
+std::string mod_state_widescreen(const std::string& state_text);

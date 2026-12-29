@@ -16,6 +16,7 @@ Eigenes Logo der ITF Collection (Läufer-Piktogramm auf Tartanbahn), Teil des Pr
 | Ziel | Datei | Eingebunden über |
 |---|---|---|
 | Launcher-Fenster, Linux-Menüeintrag | `launcher/assets/itf-collection.png` | in die EXE eingebettet (`launcher/cmake/embed_png.cmake`, `app_icon.cpp`); der Setup-Assistent legt es unter `~/.local/share/icons/hicolor/256x256/apps/` ab |
+| Hauptmenü des Launchers | `launcher/assets/menu-bg.jpg`, `menu-title.png` | erzeugt von `docs/logo/menu_art.py` (inkscape, magick), eingebettet über `menu_art.cpp` |
 | Launcher-EXE unter Windows | `launcher/assets/itf-collection.ico` | `launcher/src/itf-collection.rc` |
 | AppImage | `launcher/assets/itf-collection.png` | `tools/package.sh` |
 | Spiel-Fenster und Spiel-EXE | `games/*/assets/psxrecomp.{png,ico,svg}` | `APP_ICON` in `games/*/CMakeLists.txt` (Dateiname von psxrecomp vorgegeben) |

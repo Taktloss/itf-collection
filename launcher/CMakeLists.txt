@@ -20,18 +20,28 @@ find_package(ZLIB REQUIRED)
 
 set(JSON11_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../psxrecomp/runtime/third_party/json11")
 
-# App-Icon (docs/logo): PNG als C-Array einbetten, für Fenster und Desktop-Eintrag.
-set(APP_ICON_PNG "${CMAKE_CURRENT_SOURCE_DIR}/assets/itf-collection.png")
-set(APP_ICON_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/app_icon_data.h")
-add_custom_command(OUTPUT "${APP_ICON_HEADER}"
-    COMMAND ${CMAKE_COMMAND} -DIN=${APP_ICON_PNG} -DOUT=${APP_ICON_HEADER} -DNAME=kAppIconPng
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_png.cmake"
-    DEPENDS "${APP_ICON_PNG}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_png.cmake"
-    COMMENT "App-Icon einbetten"
-    VERBATIM)
-set_source_files_properties(src/app_icon.cpp PROPERTIES OBJECT_DEPENDS "${APP_ICON_HEADER}")
+# Bilder (docs/logo) als C-Array einbetten: App-Icon für Fenster und
+# Desktop-Eintrag, Hintergrund und Schriftzug des Hauptmenüs.
+set(GENERATED "${CMAKE_CURRENT_BINARY_DIR}/generated")
+function(embed_image file header name source)
+    add_custom_command(OUTPUT "${GENERATED}/${header}"
+        COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_CURRENT_SOURCE_DIR}/assets/${file} -DOUT=${GENERATED}/${header}
+                -DNAME=${name} -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_png.cmake"
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/${file}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_png.cmake"
+        COMMENT "${file} einbetten"
+        VERBATIM)
+    set_property(SOURCE ${source} APPEND PROPERTY OBJECT_DEPENDS "${GENERATED}/${header}")
+endfunction()
+embed_image(itf-collection.png app_icon_data.h kAppIconPng src/app_icon.cpp)
+embed_image(menu-bg.jpg menu_background_data.h kMenuBackground src/menu_art.cpp)
+embed_image(menu-title.png menu_title_data.h kMenuTitle src/menu_art.cpp)
+set(IMGUI_CORE ${RUI_THIRD}/imgui/imgui.cpp ${RUI_THIRD}/imgui/imgui_draw.cpp
+    ${RUI_THIRD}/imgui/imgui_tables.cpp ${RUI_THIRD}/imgui/imgui_widgets.cpp)
 add_executable(itf-collection
     src/main.cpp
+    src/menu.cpp
+    src/menu_art.cpp
+    src/menu_settings.cpp
     src/setup_events.cpp
     src/setup_logic.cpp
     src/setup_files.cpp
@@ -49,10 +59,7 @@ add_executable(itf-collection
     src/texture_pack_rules.cpp
     src/texture_pack_import.cpp
     src/zip_reader.cpp
-    ${RUI_THIRD}/imgui/imgui.cpp
-    ${RUI_THIRD}/imgui/imgui_draw.cpp
-    ${RUI_THIRD}/imgui/imgui_tables.cpp
-    ${RUI_THIRD}/imgui/imgui_widgets.cpp
+    ${IMGUI_CORE}
     ${RUI_THIRD}/imgui/backends/imgui_impl_sdl3.cpp
     ${RUI_THIRD}/imgui/backends/imgui_impl_opengl3.cpp
 )
@@ -85,6 +92,14 @@ add_executable(launcher_presets_test tests/test_graphics_presets.cpp src/graphic
 target_include_directories(launcher_presets_test PRIVATE src)
 target_compile_definitions(launcher_presets_test PRIVATE
     PRESETS_FILE="${CMAKE_CURRENT_SOURCE_DIR}/../shared/graphics_presets.toml")
+
+# Hauptmenü: Werte und Bedienung (Maus, Tastatur, Gamepad) ohne Fenster.
+add_executable(launcher_menu_test tests/test_menu.cpp src/menu.cpp src/menu_settings.cpp src/texture_pack_rules.cpp
+               ${IMGUI_CORE})
+target_include_directories(launcher_menu_test PRIVATE src ${RUI_THIRD}/imgui)
+target_compile_definitions(launcher_menu_test PRIVATE
+    FONT_DIR="${RECOMP_UI_ROOT}/assets/common/fonts/"
+    KEYBINDS_FILE="${CMAKE_CURRENT_SOURCE_DIR}/../shared/input/keybinds.ini")
 
 # Regeln des Texturpaket-Imports (Dateiauswahl, state.toml).
 add_executable(launcher_texture_rules_test tests/test_texture_pack_rules.cpp src/texture_pack_rules.cpp)

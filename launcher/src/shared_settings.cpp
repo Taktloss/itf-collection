@@ -240,3 +240,7 @@ std::string shared_settings_load(const std::string& config_dir, const std::strin
 bool shared_settings_store(const std::string& config_dir, const std::string& text) {
     return write_file(fs::path(config_dir) / "settings.toml", text);
 }
+
+bool text_file_read(const std::string& path, std::string& text) { return read_file(fs::u8path(path), text); }
+
+bool text_file_write(const std::string& path, const std::string& text) { return write_file(fs::u8path(path), text); }

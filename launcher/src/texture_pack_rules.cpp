@@ -1,6 +1,7 @@
 // texture_pack_rules.cpp – siehe texture_pack_rules.h.
 #include "texture_pack_rules.h"
 
+#include <utility>
 #include <cctype>
 
 namespace {
@@ -147,10 +148,10 @@ std::string value_of(const std::string& line, const char* key) {
     return trim(rest.substr(1));
 }
 
-}  // namespace
-
-std::string mod_state_set_hd_textures(const std::string& state_text, bool enabled,
-                                      const std::string& version) {
+// Ersetzt alle Sätze eines Pakets und hängt bei enabled einen frischen an.
+std::string mod_state_set(const std::string& state_text, const std::string& package, const std::string& feature,
+                          const std::vector<std::pair<std::string, std::string>>& values, bool enabled,
+                          const std::string& version) {
     const bool crlf = state_text.find("\r\n") != std::string::npos;
     const std::string nl = crlf ? "\r\n" : "\n";
 
@@ -167,7 +168,7 @@ std::string mod_state_set_hd_textures(const std::string& state_text, bool enable
     // zum vorigen [[package]]/[[feature]].
     struct Block { std::string kind, text; bool drop = false; };
     std::vector<Block> blocks(1);
-    const std::string quoted = std::string("\"") + kPackage + "\"";
+    const std::string quoted = "\"" + package + "\"";
     for (const auto& line : lines) {
         const std::string t = trim(line);
         if (!t.empty() && t[0] == '[') {
@@ -202,9 +203,50 @@ std::string mod_state_set_hd_textures(const std::string& state_text, bool enable
     if (enabled) {
         out += nl + "[[package]]" + nl + "id = " + quoted + nl;
         if (!version.empty()) out += "version = \"" + version + "\"" + nl;
-        out += nl + "[[feature]]" + nl + "package_id = " + quoted + nl + "id = \"hd-textures\"" +
-               nl + "enabled = true" + nl + "[feature.values]" + nl + "dump = \"false\"" + nl +
-               "replacements = \"true\"" + nl;
+        out += nl + "[[feature]]" + nl + "package_id = " + quoted + nl + "id = \"" + feature + "\"" +
+               nl + "enabled = true" + nl + "[feature.values]" + nl;
+        for (const auto& v : values) out += v.first + " = \"" + v.second + "\"" + nl;
     }
     return out;
+}
+
+constexpr const char* kWidescreen = "itf.enhancement.widescreen";
+
+}  // namespace
+
+std::string mod_state_set_hd_textures(const std::string& state_text, bool enabled, const std::string& version) {
+    return mod_state_set(state_text, kPackage, "hd-textures", {{"dump", "false"}, {"replacements", "true"}}, enabled,
+                         version);
+}
+
+std::string mod_state_set_widescreen(const std::string& state_text, const std::string& aspect,
+                                     const std::string& version) {
+    return mod_state_set(state_text, kWidescreen, "widescreen", {{"aspect", aspect}}, !aspect.empty(), version);
+}
+
+std::string mod_state_widescreen(const std::string& state_text) {
+    std::string aspect;
+    bool feature = false, ours = false, on = false;
+    auto unquote = [](std::string v) {
+        return v.size() >= 2 && v.front() == '"' && v.back() == '"' ? v.substr(1, v.size() - 2) : v;
+    };
+    for (size_t pos = 0; pos < state_text.size();) {
+        size_t end = state_text.find('\n', pos);
+        if (end == std::string::npos) end = state_text.size();
+        const std::string line = state_text.substr(pos, end - pos), t = trim(line);
+        pos = end + 1;
+        if (!t.empty() && t[0] == '[') {
+            if (feature && t.rfind("[feature.", 0) == 0) continue;
+            if (ours && on) break;
+            feature = t == "[[feature]]";
+            ours = on = false;
+            aspect.clear();
+        } else if (feature) {
+            if (unquote(value_of(line, "package_id")) == kWidescreen) ours = true;
+            if (value_of(line, "enabled") == "true") on = true;
+            if (const std::string v = value_of(line, "aspect"); !v.empty()) aspect = unquote(v);
+        }
+    }
+    if (!ours || !on) return "";
+    return aspect.empty() ? "16:9" : aspect;
 }

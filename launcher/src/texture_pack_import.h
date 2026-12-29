@@ -25,3 +25,5 @@ bool texture_pack_remove(const std::string& game_dir, const std::string& serial,
 bool texture_pack_present(const std::string& game_dir, const std::string& serial);
 // Name des Versionsordners unter mods/bundled/psx.enhancement.hd-textures/, sonst leer.
 std::string hd_textures_bundled_version(const std::string& game_dir);
+// Dasselbe für ein beliebiges mitgeliefertes Mod-Paket.
+std::string bundled_version(const std::string& game_dir, const std::string& package);

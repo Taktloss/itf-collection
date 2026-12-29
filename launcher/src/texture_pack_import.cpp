@@ -77,7 +77,11 @@ bool update_state(const std::string& game_dir, bool enabled, std::string& error)
 }  // namespace
 
 std::string hd_textures_bundled_version(const std::string& game_dir) {
-    const fs::path dir = u8(game_dir) / "mods" / "bundled" / "psx.enhancement.hd-textures";
+    return bundled_version(game_dir, "psx.enhancement.hd-textures");
+}
+
+std::string bundled_version(const std::string& game_dir, const std::string& package) {
+    const fs::path dir = u8(game_dir) / "mods" / "bundled" / package;
     std::error_code ec;
     std::vector<std::string> versions;
     for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec))

@@ -6,6 +6,13 @@ Format: Datum · Entscheidung · Grund. Offene Punkte stehen unten als Vorschlag
 
 Beide Vorschläge aus Phase 0 am 2026-12-06 bestätigt.
 
+### 2026-12-29 · Eigenes Hauptmenü statt des psxrecomp-Startfensters
+- **Entscheidung (Nutzer):** Der Desktop-Launcher bekommt ein eigenes Hauptmenü wie die anderen Projekte des Nutzers (MadWorld, Zack & Wiki, Bazooka Sue, Höhlenwelt-Saga), im Look des Spiels. Es ersetzt das alte Startfenster von recomp-ui; dort wird alles gesteuert.
+- **Umsetzung:** Startseite und fünf Reiter (Bild & Ton, Steuerung, Tasten, Texturen, Spiele), bedienbar mit Maus, Tastatur und Gamepad. Zeichnen und Bedienung in `launcher/src/menu.*` (kennt keine Spiele), Werte in `menu_settings.*`, Aufbau in `main.cpp`. Spiele starten aus dem Menü mit `--no-launcher`; fehlt die Disc, erscheint das alte Fenster und fragt danach. `--autostart` ist unverändert.
+- **Folge:** psxrecomp und recomp-ui bleiben unverändert. Seltenes (Memory Cards, andere Disc, weitere Mods, Online-Spiel) steht weiter im alten Fenster, erreichbar unter „Spiele“ → „Alte Einstellungen“. Das Spielmenü (F10) und die Android-Startseite sehen noch aus wie vorher; Gamepads werden im Spielmenü belegt.
+- **Spieler 1:** Ohne Eintrag nähme ein Release-Build nur die Tastatur. Beim Start aus dem Menü wird deshalb „automatisch“ gespeichert.
+- **Verworfen:** Code aus Zack & Wiki übernehmen (GPL, dieses Projekt ist MIT); das recomp-ui-Fenster umgestalten (Submodul-Änderung).
+
 ### 2026-12-06 · Monorepo mit einem gemeinsamen psxrecomp-Submodule
 - **Entscheidung:** Monorepo mit **einem** psxrecomp-Submodule im Root, Spiele unter `games/itf1996/`, `games/itf2000/`.
 - **Grund:** Der Build lässt sich über die CMake-Cache-Variable `PSXRECOMP_ROOT` auf ein gemeinsames Submodule zeigen, `psxrecomp_cli.py` findet das Framework über seinen eigenen Ort. Nur das Scaffold-Skript und die Upstream-CI-Helfer erwarten `<projekt>/psxrecomp`. Das Scaffold läuft nur einmal (in ein Temp-Verzeichnis), die CI-Helfer brauchen wir nicht (eigene CI ohne Spielcode). Notlösung: Symlink pro Spiel.

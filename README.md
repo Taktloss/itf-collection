@@ -31,7 +31,7 @@ Unpack, start `itf-collection` and follow the setup wizard; see [Usage](#usage).
 
 ## Features
 
-- **Collection launcher:** a home screen with both games and shared settings (controls, graphics). Save data stays separate per game. With only one disc, that game works on its own; the second one can be added later.
+- **Collection launcher:** a main menu with both games and shared settings (picture, sound, controls, keys, texture packs), usable with mouse, keyboard or gamepad. Save data stays separate per game. With only one disc, that game works on its own; the second one can be added later.
 - **Setup wizard:** checks the build tools, identifies the disc by its checksum, recompiles and installs. On Windows it downloads Python and the compiler package by itself.
 - **Android APK from the PC setup** (Linux only): the wizard downloads the Android tools, builds the APK for arm64 and signs it with your own key. It reaches the phone as a file or via USB.
 - **Input:** keyboard, gamepad, and on Android touch controls with a layout editor. Up to 4 players through the emulated Multitap. Optional pulse stretching so no button press is lost when mashing fast.
@@ -148,7 +148,7 @@ The script takes the files from the last commit (not from the working tree) and 
 | `tools/smoke_test.sh --itf1996 <cue> --itf2000 <cue>` | smoke test: fixed input script per game, frames and audio bit-identical to the local reference (software and OpenGL renderer). Required before changes to runtime, codegen or input. |
 | `tools/collection_test.sh` | launcher with both games, each game alone, and switching games |
 | `tools/setup_test.sh --itf1996 <cue> [--itf2000 <cue>] [--from-zip <zip>] [--android]` | setup in a fresh tree or from the release ZIP, optionally including the APK build |
-| `launcher/run_tests.sh` | launcher unit tests (C++) |
+| `launcher/run_tests.sh` | launcher unit tests (C++), including menu navigation with keyboard, gamepad and mouse |
 | `python3 -m unittest discover -s tools/tests` | tests of the Python tools |
 
 The smoke test reference is created from your own disc and lives in `testdata/` (never commit it).
