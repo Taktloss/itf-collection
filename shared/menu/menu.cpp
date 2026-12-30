@@ -191,7 +191,7 @@ void chevron(const Painter& p, float x, float y, int dir, ImU32 col) {
 }
 
 bool selectable(const MenuRow& r) { return r.enabled && r.kind != MenuRow::Section && r.kind != MenuRow::Info &&
-                                               r.kind != MenuRow::Progress; }
+                                               r.kind != MenuRow::Progress && r.kind != MenuRow::Record; }
 
 int next_row(const std::vector<MenuRow>& rows, int from, int dir) {
     const int n = (int)rows.size();
@@ -224,8 +224,8 @@ MenuEvent draw_home(MenuState& s, const MenuModel& m, const Painter& p, const In
         const ImVec2 a = p.at(56, 52), b = p.at(56 + w, 52 + h);
         p.dl->AddImage(p.art.title, a, b);
     }
-    // Ab fünf Einträgen enger, damit Meldung und Statuszeile frei bleiben.
-    const float kTop = 288, kStep = n > 4 ? 60 : 72, kHeight = kStep - 12, inset = (kHeight - 40) / 2;
+    // Ab fünf Einträgen enger, ab sechs auch höher: Meldung und Statuszeile bleiben frei.
+    const float kTop = n > 5 ? 228 : 288, kStep = n > 4 ? 60 : 72, kHeight = kStep - 12, inset = (kHeight - 40) / 2;
     const float top = kTop + (n < 4 ? 14 : 0);
     auto area = [&](int i) { return p.rect(0, top + i * kStep, 600, kHeight); };
     if (in.up) s.home_mark = (s.home_mark + n - 1) % n;
@@ -353,7 +353,7 @@ MenuEvent draw_page(MenuState& s, const MenuModel& m, const Painter& p, const In
             continue;
         }
         const bool marked = i == s.mark;
-        const ImU32 col = marked ? kWhite : r.enabled ? kText : IM_COL32(98, 114, 152, 255);
+        const ImU32 col = marked ? kWhite : r.enabled ? kText : r.kind == MenuRow::Record ? kFaded : IM_COL32(98, 114, 152, 255);
         if (marked) {
             const Rect a = area(i);
             p.dl->AddRectFilled({a.x, a.y + p.u}, {a.x + a.w, a.y + a.h - p.u}, IM_COL32(242, 107, 56, 62), 4 * p.u);
@@ -394,6 +394,14 @@ MenuEvent draw_page(MenuState& s, const MenuModel& m, const Painter& p, const In
             centered(r.value, cx + 8, kControl - 16, kWhite, false);
             break;
         }
+        case MenuRow::Record: {
+            const ImU32 c = r.enabled ? kText : kFaded;
+            const float right = p.at(kX + 470, 0).x;
+            p.text({right - p.width(r.value, size, r.enabled), p.at(0, ty).y}, r.value, size, r.enabled, r.enabled ? kGold : kFaded);
+            p.text(p.at(kX + 540, ty), p.fit(r.value2, size, false, 230), size, false, c);
+            p.text({p.at(kX + kW - 28, 0).x - p.width(r.value3, size, false), p.at(0, ty).y}, r.value3, size, false, kFaded);
+            break;
+        }
         case MenuRow::Button:
             box(cx, kControl, marked);
             centered(r.value, cx + 8, kControl - 16, col, marked);
@@ -423,8 +431,9 @@ MenuEvent draw_page(MenuState& s, const MenuModel& m, const Painter& p, const In
         p.text(p.at(kX + 28, 620), p.fit(note.substr(0, cut), 18, false, kW - 30), 18, false, col);
         if (cut < note.size()) p.text(p.at(kX + 28, 643), p.fit(note.substr(cut + 1), 18, false, kW - 30), 18, false, col);
     }
-    const bool mouse_back = draw_hints(p, s.device == MenuDevice::Gamepad
-        ? std::vector<Hint>{{m.confirm, "Ändern"}, {m.back, "Zurück", true}}
+    const bool mouse_back = draw_hints(p, s.mark < 0
+        ? std::vector<Hint>{{pad ? m.back : "Esc", "Zurück", true}}
+        : pad ? std::vector<Hint>{{m.confirm, "Ändern"}, {m.back, "Zurück", true}}
         : std::vector<Hint>{{"Pfeile", "Wählen und ändern"}, {"Enter", "Nehmen"}, {"Esc", "Zurück", true}}, in);
 
     if (in.back || mouse_back) {

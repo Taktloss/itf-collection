@@ -1,0 +1,22 @@
+format_version = 5
+id = "itf.records"
+version = "1.0.0"
+name = "Bestzeiten"
+author = "ITF Collection"
+description = "Merkt sich neue Rekorde in bestzeiten.txt neben dem Spiel, auch ohne Memory Card. Liest nur mit."
+resolver = "declarative"
+save_compatibility = "shared"
+
+[[target]]
+game_id = "SLES-00333"
+
+[[feature]]
+id = "records"
+name = "Bestzeiten merken"
+description = "Schreibt jeden neuen Rekord in eine lesbare Datei."
+group = "Sonstiges"
+default_enabled = true
+
+[[plugin]]
+feature = "records"
+id = "itf.records"

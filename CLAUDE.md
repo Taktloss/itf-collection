@@ -23,7 +23,7 @@ Native Rekompilierung der PS1-Spiele **International Track & Field** (1996, SLES
 
 ## Wichtige Pfade
 - `games/itf1996/`, `games/itf2000/`: Projekt pro Spiel (`game.toml`, `seeds/`, `mods/`, `docs/DISC.md`)
-- `shared/`: Input (Multitap, Hämmern), `module_api.h`
+- `shared/`: Input (Multitap, Hämmern), `module_api.h`, `records/` (Bestzeiten, von Spiel und Launcher benutzt)
 - `launcher/`, `setup/`, `shaders/`, `android/`
 - `launcher/src/setup_*`: Setup-Assistent im Launcher und `itf-collection --setup`; `tools/itf_tools.py` prüft und lädt Werkzeuge, `tools/itf_android.py` dasselbe für die Android-APK (nur Linux)
 - `tools/make_release.py`: Release-ZIP je Plattform (ohne Spieldaten, lehnt sie ab)

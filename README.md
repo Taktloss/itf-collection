@@ -39,6 +39,7 @@ Unpack, start `itf-collection` and follow the setup wizard; see [Usage](#usage).
   - higher internal resolution, FSR 1 and sharpening, graphics presets
   - widescreen for both games
   - texture replacement in DuckStation format, texture pack import on the home screen
+- **Personal records:** new records are kept automatically, even without saving to the memory card. The „Bestzeiten“ page in the main menu shows them per event with name and date, and `bestzeiten.txt` next to each game holds them as readable text.
 - **Game menu** with **F10** or **Ctrl+L**, **Select + L3** on a gamepad, or the menu button on Android: picture, sound, keys, restart and quit. On desktop it matches the main menu; Android keeps a touch-friendly version.
 
 ## Supported discs
@@ -161,7 +162,7 @@ recomp-ui/        submodule: game menu and UI (own branch)
 games/itf1996/    game 1: game.toml, seeds, mods, docs/DISC.md
 games/itf2000/    game 2, same layout
 launcher/         collection launcher with setup wizard (C++, SDL3, Dear ImGui)
-shared/           input (Multitap, pulse stretching), game menu, graphics presets
+shared/           input (Multitap, pulse stretching), game menu, records, graphics presets
 android/          Android part: home screen, SAF import, touch controls, APK build
 tools/            build_all.py, setup tools, tests, release packages
 docs/             NOTES.md (findings), DECISIONS.md (decisions), design docs

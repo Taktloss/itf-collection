@@ -42,6 +42,7 @@
 #include "games.h"
 #include "graphics_presets.h"
 #include "menu.h"
+#include "records_page.h"
 #include "menu_art.h"
 #include "menu_labels.h"
 #include "menu_settings.h"
@@ -103,6 +104,7 @@ struct Options {
     bool setup = false, setup_android = false;
     int setup_page = -1;
     int android_page = 0;
+    int records_page = 0;
     int shot_delay = 0;
     int menu_page = -1;
     int window_w = 1280, window_h = 720;
@@ -259,6 +261,10 @@ Options parse_args(int argc, char** argv) {
                 o.window_w = w;
                 o.window_h = h;
             }
+        } else if (a == "--records-page") {
+            std::string n;
+            next(n);
+            o.records_page = SDL_atoi(n.c_str());
         } else if (a == "--android-page") {
             std::string n;
             next(n);
@@ -460,6 +466,8 @@ struct MenuExtras {
     bool project = false;    // Quellpaket: Einrichten möglich
     const AndroidView* android = nullptr;  // Seite „Android-App“, nur Linux mit Quellpaket
     bool android_page = false;             // ist gerade offen
+    std::vector<RecordsView> records;      // Seite „Bestzeiten“, je eingerichtetem Spiel
+    bool records_page = false;
     bool tex_busy = false;
     size_t tex_done = 0, tex_total = 0;
     int wide = 0;
@@ -484,6 +492,7 @@ MenuModel menu_model(const MenuApp& a, const std::vector<GameEntry>& games, cons
         m.home.push_back({std::string("play:") + g.meta->id, label,
                           !ok ? "einrichten" : x.discs[i] ? g.meta->year : "Disc fehlt", !ok});
     }
+    if (!x.records.empty()) m.home.push_back({"records", "BESTZEITEN", ""});
     m.home.push_back({"settings", "EINSTELLUNGEN", ""});
     if (x.android) m.home.push_back({"android", "ANDROID-APP", x.android->building ? "wird gebaut" : ""});
     m.home.push_back({"quit", "BEENDEN", ""});
@@ -555,6 +564,7 @@ MenuModel menu_model(const MenuApp& a, const std::vector<GameEntry>& games, cons
     if (!tex.rows.empty()) m.tabs.push_back(tex);
     if (!setup.rows.empty()) m.tabs.push_back(setup);
     if (x.android && x.android_page) m.tabs = {android_page(*x.android)};
+    if (x.records_page) m.tabs = records_pages(x.records);
 
     m.status.push_back({"SPIELE", ready == 1 ? "1 bereit" : std::to_string(ready) + " bereit"});
     m.status.push_back({"SPIELER 1", setting_label(device_setting(0, x.pads, a.settings), a.settings)});
@@ -726,11 +736,19 @@ int main(int argc, char** argv) {
         extras.wide = wide_index(games);
         extras.pads = connected_pads();
         extras.discs.clear();
+        extras.records.clear();
         std::vector<AndroidGame> apps;
         for (const auto& g : games) {
             const std::string disc = g.exe_path.empty() ? "" : disc_path(g);
             extras.discs.push_back(!disc.empty());
-            if (!g.exe_path.empty()) apps.push_back({g.meta->id, g.meta->title, disc, !disc.empty()});
+            if (g.exe_path.empty()) continue;
+            if (const RecordGame* rg = record_game(g.meta->id)) {
+                RecordsView v{rg, {}, false};
+                std::string text;
+                v.file = text_file_read(g.exe_dir + kRecordsFile, text) && records_read(*rg, text, v.book);
+                extras.records.push_back(v);
+            }
+            apps.push_back({g.meta->id, g.meta->title, disc, !disc.empty()});
         }
         android_set_games(android, apps);
     };
@@ -742,6 +760,11 @@ int main(int argc, char** argv) {
     wctx.exe_path = base_dir + "itf-collection" + exe_suffix();
     wctx.window = window;
     wctx.scale = scale;
+    auto open_records = [&]() {
+        extras.records_page = true;
+        menu.page = 0;
+        menu.mark = -1;
+    };
     auto open_android = [&]() {
         extras.android_page = true;
         menu.page = 0;
@@ -772,7 +795,10 @@ int main(int argc, char** argv) {
         // einzige Spiel direkt (Phase 7b).
         int ready = 0;
         for (const auto& g : games) ready += g.exe_path.empty() ? 0 : 1;
-        if (opt.android_page >= 1 && ready > 0 && extras.android) {
+        if (opt.records_page >= 1 && !extras.records.empty()) {
+            open_records();
+            menu.page = opt.records_page - 1;
+        } else if (opt.android_page >= 1 && ready > 0 && extras.android) {
             open_android();
             android.tools_open = opt.android_page == 2;
         } else if (ready == 0 || opt.setup_page >= 0) {
@@ -889,7 +915,7 @@ int main(int argc, char** argv) {
             const int page = menu.page, mark = menu.mark, home = menu.home_mark;
             const MenuEvent act = menu_draw(menu, model, art);
             const bool on_android = extras.android_page;
-            if (menu.page < 0) extras.android_page = false;
+            if (menu.page < 0) extras.android_page = extras.records_page = false;
             // Meldung und Rückfrage gelten nur, bis man weitergeht.
             if (act.type != MenuEvent::None || page != menu.page || mark != menu.mark || home != menu.home_mark)
                 app.message.clear();
@@ -934,6 +960,11 @@ int main(int argc, char** argv) {
                 } else if (id == "settings") {
                     menu.page = 0;
                     menu.mark = -1;
+                } else if (id == "records") {
+                    open_records();
+                } else if (id.rfind("records:", 0) == 0) {
+                    if (!SDL_OpenURL((games[game].exe_dir + kRecordsFile).c_str()))
+                        app.message = "Datei: " + games[game].exe_dir + kRecordsFile;
                 } else if (id == "android") {
                     open_android();
                 } else if (android.view.building && (id == "wizard" || id.rfind("play:", 0) == 0 || id.rfind("old:", 0) == 0)) {

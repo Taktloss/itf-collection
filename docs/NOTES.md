@@ -740,3 +740,12 @@ Entwurf: `docs/superpowers/specs/2026-12-09-setup-assistent-design.md`, Entschei
 - Gerätename: `ro.product.marketname` (Xiaomi), sonst `ro.product.model`. Gesucht wird alle 3 s, nur solange die Seite offen ist.
 - Die SDL3-Quelle findet `itf_android.py` jetzt auch unter `~/.cache/itf-collection/src` (Standardort von `build_all.py`).
 - Geprüft: Launcher unter Xvfb mit echtem Bau beider Spiele und Abbruch; Kopieren und Installieren mit nachgestelltem adb. Ungeprüft: Kopieren auf ein echtes Gerät über die Seite.
+
+### Rekorde im Spielspeicher (Phase 10, 2026-12-30)
+Am laufenden Spiel belegt (Dev-Build, Skripte `race100.txt`, Speicherabbilder über den Debugserver).
+- **ITF 1:** Tabelle bei `0x801052A8`, 11 Einträge zu 60 Bytes: Name (8 Zeichen), Rekord als float (+8), Qualifikation als float (+16), +20 wird bei einem Spielerrekord 1. Dahinter die Punkteliste: 10 Namen zu 8 Bytes ab `0x80105518`, 10 Zahlen ab `0x80105568`. Geschrieben schon vor der Ergebnistafel (8,44 s PLAYER1). Auf der Memory Card steht derselbe Block (Name des ersten Eintrags bei Karte `0x22A4`).
+- **ITF 2:** Tabelle bei `0x800A851C`, 12 Einträge zu 72 Bytes: Name, Rekord als Ganzzahl in 1/10000 (+8), +32 wird bei einem Spielerrekord 1. Punkteliste: Namen ab `0x800A8858`, Zahlen ab `0x800A88A8`. Geschrieben erst nach der Siegerszene (Funktion `0x80037078`), nicht schon bei „NEW RECORD“.
+- Reihenfolge ITF 2: 100 m, Weitsprung, Stabhochsprung, Hammer, Speer, Gewichtheben, Turmspringen, 50 m Freistil, Pferdsprung, 1 km Zeitfahren, Sprint (kein Wert), Kanu. ITF 1: 100 m, Weitsprung, Kugel, 100 m Freistil, 110 m Hürden, Hochsprung, Hammer, Dreisprung, Speer, Stabhochsprung, Diskus. Belegt ist jeweils nur der 100-m-Platz, der Rest ist aus Werten, Menüreihenfolge (ITF 2) und Textreihenfolge in der EXE (ITF 1, rückwärts) erschlossen.
+- Ohne Speichern auf Memory Card sind neue Rekorde nach dem Beenden weg.
+- Punkteliste ITF 1 belegt: nach dem Aus im Weitsprung steht PLAYER1 mit 1519 Punkten auf Platz 10. Bei ITF 2 ist die Punkteliste nicht am laufenden Spiel belegt.
+- Geprüft (Release-Build, `itf.records`): Rekordlauf beider Spiele schreibt `bestzeiten.txt`, 14 000 Bilder Leerlauf mit Demo schreiben nichts, eine bessere Zeit in der Datei bleibt stehen. Ungeprüft: Schreiben auf einem echten Android-Gerät.

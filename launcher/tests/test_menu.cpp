@@ -4,6 +4,7 @@
 #include "imgui.h"
 #include "menu.h"
 #include "menu_settings.h"
+#include "records_page.h"
 #include "texture_pack_rules.h"
 
 #include <algorithm>
@@ -318,6 +319,34 @@ static void test_android() {
     model = full;
 }
 
+static void test_records() {
+    std::printf("-- Bestzeiten\n");
+    ImGui::GetIO().DisplaySize = ImVec2(1280, 720);
+    ImGui::GetIO().AddMousePosEvent(-1000, -1000);
+    const MenuModel full = model;
+    RecordsView one{&record_game_1996(), {}, false}, two{&record_game_2000(), {}, true};
+    two.book.events.resize(12);
+    two.book.events[0] = {88200, "ANNA", "30.12.2026"};
+    two.book.scores = {{1519, "ANNA", "30.12.2026"}};
+    check(records_pages({one}).size() == 2, "ein Spiel: nur seine Reiter");
+    model.tabs = records_pages({one, two});
+    check(model.tabs.size() == 4 && model.tabs[0].rows[1].value == "9,85 s" && !model.tabs[0].rows[1].enabled &&
+          model.tabs[0].rows[1].value2 == "noch zu schlagen", "ohne Rekord die Vorgabe, blass");
+    check(model.tabs[2].rows[1].value == "8,82 s" && model.tabs[2].rows[1].enabled && model.tabs[2].rows[1].value2 == "ANNA", "eigener Rekord");
+    for (ImGuiKey k : {ImGuiKey_E, ImGuiKey_GamepadR1}) {
+        reset(0);
+        check(tap(ImGuiKey_Enter).type == MenuEvent::None && tap(ImGuiKey_DownArrow).type == MenuEvent::None, "ohne Datei nichts zu wählen");
+        tap(k);
+        tap(k);
+        check(st.page == 2, "Reiter wechseln");
+        const MenuEvent ev = tap(k == ImGuiKey_E ? ImGuiKey_Enter : ImGuiKey_GamepadFaceDown);
+        check(ev.type == MenuEvent::Activate && ev.id == "records:itf2000", "Textdatei öffnen");
+        tap(k == ImGuiKey_E ? ImGuiKey_Escape : ImGuiKey_GamepadFaceRight);
+        check(st.page == -1, "zurück zur Startseite");
+    }
+    model = full;
+}
+
 int main() {
     test_values();
     test_keybinds();
@@ -349,6 +378,7 @@ int main() {
     test_game_menu();
     test_guards();
     test_android();
+    test_records();
     ImGui::DestroyContext();
     std::printf("%d Fehler\n", failures);
     return failures ? 1 : 0;

@@ -46,7 +46,7 @@ class InstallTest(unittest.TestCase):
         b = fake_build(self.tmp)
         d = self.tmp / "play/games/itf1996"
         user = {"mc/card1.mcd": b"\x01\x02", "settings.toml": b"a=1", "input.ini": b"x",
-                "disc.cfg": b"/alt.cue\n", "mods/state.toml": b"format_version = 2\n",
+                "disc.cfg": b"/alt.cue\n", "bestzeiten.txt": b"Bestzeiten", "mods/state.toml": b"format_version = 2\n",
                 "mods/texture-packs/SLES-00333/replacements/a.png": b"tex"}
         for rel, data in user.items():
             (d / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -93,7 +93,7 @@ class InstallTest(unittest.TestCase):
 
     def test_user_paths_constant(self):
         self.assertEqual(USER_PATHS, ("mc", "settings.toml", "input.ini", "disc.cfg",
-                                      "mods/state.toml", "mods/texture-packs"))
+                                      "mods/state.toml", "mods/texture-packs", "bestzeiten.txt"))
 
 
 if __name__ == "__main__":

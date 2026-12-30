@@ -20,12 +20,13 @@ struct MenuEntry {
 };
 
 struct MenuRow {
-    enum Kind { Section, Choice, Slider, Button, Info, Keys, Progress } kind = Info;
+    enum Kind { Section, Choice, Slider, Button, Info, Keys, Progress, Record } kind = Info;
     std::string id, label;
     std::string value, value2;  // Keys: zwei Felder (Spieler 1 und 2)
     std::string help;
     bool enabled = true;
     float fraction = 0;  // Slider, Progress: 0..1
+    std::string value3;  // Record: Bestleistung, Name (value2) und Datum; enabled = false: blass
 };
 
 struct MenuTab {

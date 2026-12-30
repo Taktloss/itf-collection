@@ -6,6 +6,13 @@ Format: Datum · Entscheidung · Grund. Offene Punkte stehen unten als Vorschlag
 
 Beide Vorschläge aus Phase 0 am 2026-12-06 bestätigt.
 
+### 2026-12-30 · Bestzeiten: im Spiel mitlesen, Textdatei je Spiel
+- **Entscheidung (Nutzer):** Neue Rekorde werden automatisch gemerkt und auf der Seite „Bestzeiten“ im Hauptmenü gezeigt (Phase 10, Phase 9 ist abgenommen).
+- **Weg:** Das eingebaute Mod-Plugin `itf.records` liest alle 25 Bilder die Rekordtabelle im Spielspeicher, nur lesend. Verworfen: Memory Cards auslesen, denn ohne Speichern gingen Rekorde verloren.
+- **Datei:** `bestzeiten.txt` neben der EXE (Android: Datenordner des Spiels), zugleich lesbar und Quelle für das Menü. Eine je Spiel, damit jedes allein funktioniert. Sie gehört dem Nutzer (`USER_PATHS`) und zieht beim Übernehmen einer alten Installation mit um.
+- **Was zählt:** nur, was die Vorgabe des Spiels und den gemerkten Wert schlägt. Vorgaben (KONAMI) und Computergegner (COM1 bis COM4) nie. Eine halb geladene Tabelle wird ganz verworfen, und erst zwei gleiche Lesungen nacheinander gelten.
+- **Offen:** Anzeige auf der Android-Startseite. Die Datei entsteht dort schon.
+
 ### 2026-12-29 · Seite „Android-App“ im Hauptmenü
 - **Entscheidung (Nutzer):** Die APK entsteht auf einer eigenen Seite im Hauptmenü (nur Linux) statt in einem Ablauf mit drei Seiten im alten Stil. Ersetzt den Ablauf aus „Android-APK aus dem PC-Setup“ (2026-12-09); Werkzeuge, Schlüssel und Bauweg bleiben.
 - **Spiele:** alle, die das Hauptmenü zeigt, mit ihrer bekannten Disc. Vorher zählten nur Spiele aus `play/games`, bei Bauten aus dem Repo blieb der Knopf grau. Der Launcher übergibt die Discs an `itf_android.py build --itf1996 … --itf2000 …`; ohne Angabe (`--setup-android`) gilt weiter `play/games`.

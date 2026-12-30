@@ -20,7 +20,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PROGRAM_FILES = ("game.toml", "game_options.toml")
 PROGRAM_DIRS = ("bios", "mods", "assets")
-USER_PATHS = ("mc", "settings.toml", "input.ini", "disc.cfg", "mods/state.toml", "mods/texture-packs")
+USER_PATHS = ("mc", "settings.toml", "input.ini", "disc.cfg", "mods/state.toml", "mods/texture-packs",
+              "bestzeiten.txt")
 
 
 def find_exe(build_dir: Path) -> Path:

@@ -59,6 +59,11 @@ set(ITF_EXTRAS "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/input/touch/itf_touch.c
 list(APPEND ITF_EXTRAS "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/video/itf_widescreen.c")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../../shared/video/itf_widescreen.c"
     PROPERTIES COMPILE_DEFINITIONS ITF_WS_GAME=2000)
+# Bestzeiten (Mod-Plugin itf.records): Rekorde mitlesen und als Textdatei merken.
+set(ITF_RECORDS "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/records")
+list(APPEND ITF_EXTRAS "${ITF_RECORDS}/itf_records.cpp" "${ITF_RECORDS}/records.cpp")
+set_source_files_properties("${ITF_RECORDS}/itf_records.cpp"
+    PROPERTIES COMPILE_DEFINITIONS ITF_WS_GAME=2000)
 if(ITF_WITH_RECOMP_UI)
     set(ITF_MENU "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/menu")
     if(ANDROID)

@@ -21,7 +21,7 @@ namespace {
 // Persönliche Dateien je Spiel: wie USER_PATHS in tools/itf_install.py, dazu
 // keybinds.ini (die Runtime speichert umbelegte Tasten dort).
 const char* const kUserPaths[] = {"mc", "settings.toml", "input.ini", "disc.cfg", "mods/state.toml",
-                                  "mods/texture-packs", "keybinds.ini"};
+                                  "mods/texture-packs", "bestzeiten.txt", "keybinds.ini"};
 
 // Kopiert src (Datei oder Ordner) nach dst, ohne Vorhandenes zu überschreiben.
 int copy_missing(const fs::path& src, const fs::path& dst, std::error_code& ec) {

@@ -37,6 +37,7 @@ embed_image(menu-bg.jpg menu_background_data.h kMenuBackground src/menu_art.cpp)
 embed_image(menu-title.png menu_title_data.h kMenuTitle src/menu_art.cpp)
 # Menü, das Launcher und Spiele gemeinsam nutzen.
 set(SHARED_MENU "${CMAKE_CURRENT_SOURCE_DIR}/../shared/menu")
+set(SHARED_RECORDS "${CMAKE_CURRENT_SOURCE_DIR}/../shared/records")
 set(IMGUI_CORE ${RUI_THIRD}/imgui/imgui.cpp ${RUI_THIRD}/imgui/imgui_draw.cpp
     ${RUI_THIRD}/imgui/imgui_tables.cpp ${RUI_THIRD}/imgui/imgui_widgets.cpp)
 add_executable(itf-collection
@@ -54,6 +55,8 @@ add_executable(itf-collection
     src/setup_wizard.cpp
     src/setup_android.cpp
     src/android_page.cpp
+    src/records_page.cpp
+    ${SHARED_RECORDS}/records.cpp
     src/setup_python.cpp
     src/sha256.cpp
     src/setup_download.cpp
@@ -67,7 +70,7 @@ add_executable(itf-collection
     ${RUI_THIRD}/imgui/backends/imgui_impl_sdl3.cpp
     ${RUI_THIRD}/imgui/backends/imgui_impl_opengl3.cpp
 )
-target_include_directories(itf-collection PRIVATE ${SHARED_MENU} src "${CMAKE_CURRENT_BINARY_DIR}/generated" ${RUI_THIRD} ${RUI_THIRD}/imgui ${JSON11_DIR})
+target_include_directories(itf-collection PRIVATE ${SHARED_MENU} ${SHARED_RECORDS} src "${CMAKE_CURRENT_BINARY_DIR}/generated" ${RUI_THIRD} ${RUI_THIRD}/imgui ${JSON11_DIR})
 target_link_libraries(itf-collection PRIVATE SDL3::SDL3 OpenGL::GL ZLIB::ZLIB)
 if(UNIX AND NOT APPLE AND NOT ANDROID)
     # Release-ZIP: SDL3 liegt neben dem Launcher unter lib/ (tools/make_release.py).
@@ -100,8 +103,9 @@ target_compile_definitions(launcher_presets_test PRIVATE
 # Hauptmenü: Werte und Bedienung (Maus, Tastatur, Gamepad) ohne Fenster.
 add_executable(launcher_menu_test tests/test_menu.cpp ${SHARED_MENU}/menu.cpp ${SHARED_MENU}/menu_settings.cpp
                src/texture_pack_rules.cpp src/android_page.cpp
+               src/records_page.cpp ${SHARED_RECORDS}/records.cpp
                ${IMGUI_CORE})
-target_include_directories(launcher_menu_test PRIVATE src ${SHARED_MENU} ${RUI_THIRD}/imgui)
+target_include_directories(launcher_menu_test PRIVATE src ${SHARED_MENU} ${SHARED_RECORDS} ${RUI_THIRD}/imgui)
 target_compile_definitions(launcher_menu_test PRIVATE
     FONT_DIR="${RECOMP_UI_ROOT}/assets/common/fonts/"
     KEYBINDS_FILE="${CMAKE_CURRENT_SOURCE_DIR}/../shared/input/keybinds.ini")
@@ -117,6 +121,10 @@ target_compile_definitions(launcher_game_menu_test PRIVATE ITF_WS_GAME=2000
     FONT_DIR="${RECOMP_UI_ROOT}/assets/common/fonts/"
     KEYBINDS_FILE="${CMAKE_CURRENT_SOURCE_DIR}/../shared/input/keybinds.ini")
 target_link_libraries(launcher_game_menu_test PRIVATE SDL3::SDL3 OpenGL::GL)
+
+# Bestzeiten: Tabelle aus dem Spielspeicher, Vergleich, Textdatei.
+add_executable(launcher_records_test tests/test_records.cpp ${SHARED_RECORDS}/records.cpp)
+target_include_directories(launcher_records_test PRIVATE ${SHARED_RECORDS})
 
 # Regeln des Texturpaket-Imports (Dateiauswahl, state.toml).
 add_executable(launcher_texture_rules_test tests/test_texture_pack_rules.cpp src/texture_pack_rules.cpp)
